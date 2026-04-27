@@ -21,6 +21,13 @@ class Localfiles {
   static const String auto = BaseImageUrl1 + 'auto.png';
   static const String perfil = BaseImageUrl1 + 'profile.png';
   static const String add = BaseImageUrl1 + 'add.png';
+  static const String ajuda = BaseImageUrl1 + 'ajuda.png';
+  static const String bell = BaseImageUrl1 + 'bell.png';
+  static const String chat = BaseImageUrl1 + 'chat.png';
+  static const String ppl = BaseImageUrl1 + 'ppl.png';
+  static const String help = BaseImageUrl1 + 'help.png';
+  static const String boneco = BaseImageUrl1 + 'boneco.png';
+  static const String sucess = BaseImageUrl1 + 'sucess.png';
 
   static const String BaseImageUrl2 = 'assets/images/bottom/';
   static const String init = BaseImageUrl2 + 'ini.png';

@@ -170,7 +170,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       width: size.width * 0.80,
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(15),
                         border: Border.all(
                           color: Colors.grey[400]!,
                           width: 1.5,

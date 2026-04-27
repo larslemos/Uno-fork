@@ -1,0 +1,1182 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+class RegisterEducandoScreen extends StatefulWidget {
+  const RegisterEducandoScreen({super.key});
+
+  @override
+  State<RegisterEducandoScreen> createState() => _RegisterEducandoScreenState();
+}
+
+class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
+  // Controllers
+  final TextEditingController _nomeController = TextEditingController();
+  final TextEditingController _dataNascimentoController =
+      TextEditingController();
+  final TextEditingController _numeroDocumentoController =
+      TextEditingController();
+  final TextEditingController _escolaController = TextEditingController();
+  final TextEditingController _descricaoDiagnosticoController =
+      TextEditingController();
+
+  // Variables
+  String? _generoSelecionado;
+  String? _tipoDocumentoSelecionado;
+  String? _provinciaSelecionada;
+  String? _classeSelecionada;
+  String? _diagnosticoPrevio;
+  bool _aceitaTermos = false;
+
+  // Error messages
+  String? _nomeError;
+  String? _dataNascimentoError;
+  String? _generoError;
+  String? _tipoDocumentoError;
+  String? _numeroDocumentoError;
+  String? _provinciaError;
+  String? _escolaError;
+  String? _classeError;
+  String? _diagnosticoPrevioError;
+  String? _descricaoDiagnosticoError;
+  String? _termosError;
+
+  // Focus nodes
+  final FocusNode _nomeFocusNode = FocusNode();
+  final FocusNode _dataNascimentoFocusNode = FocusNode();
+  final FocusNode _numeroDocumentoFocusNode = FocusNode();
+  final FocusNode _escolaFocusNode = FocusNode();
+  final FocusNode _descricaoDiagnosticoFocusNode = FocusNode();
+
+  // Focus states
+  bool _isNomeFocused = false;
+  bool _isDataNascimentoFocused = false;
+  bool _isNumeroDocumentoFocused = false;
+  bool _isEscolaFocused = false;
+  bool _isDescricaoDiagnosticoFocused = false;
+
+  // Lists for dropdowns
+  final List<String> _provinciasMocambique = [
+    'Maputo Cidade',
+    'Maputo Província',
+    'Gaza',
+    'Inhambane',
+    'Sofala',
+    'Manica',
+    'Tete',
+    'Zambézia',
+    'Nampula',
+    'Cabo Delgado',
+    'Niassa',
+  ];
+
+  final List<String> _classes = [
+    'Pré-escola',
+    '1ª classe',
+    '2ª classe',
+    '3ª classe',
+    '4ª classe',
+    '5ª classe',
+    '6ª classe',
+    '7ª classe',
+    '8ª classe',
+    '9ª classe',
+    '10ª classe',
+    '11ª classe',
+    '12ª classe',
+  ];
+
+  final List<String> _diagnosticosPrevios = ['Sim', 'Não', 'Não sei informar'];
+
+  final List<Map<String, dynamic>> _tiposDocumento = [
+    {'value': 'bilhete', 'label': 'Bilhete de Identidade'},
+    {'value': 'passaporte', 'label': 'Passaporte'},
+    {'value': 'certidao', 'label': 'Certidão de Nascimento'},
+    {'value': 'direito', 'label': 'Cartão de Direito'},
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _nomeFocusNode.addListener(() {
+      setState(() => _isNomeFocused = _nomeFocusNode.hasFocus);
+    });
+    _dataNascimentoFocusNode.addListener(() {
+      setState(
+        () => _isDataNascimentoFocused = _dataNascimentoFocusNode.hasFocus,
+      );
+    });
+    _numeroDocumentoFocusNode.addListener(() {
+      setState(
+        () => _isNumeroDocumentoFocused = _numeroDocumentoFocusNode.hasFocus,
+      );
+    });
+    _escolaFocusNode.addListener(() {
+      setState(() => _isEscolaFocused = _escolaFocusNode.hasFocus);
+    });
+    _descricaoDiagnosticoFocusNode.addListener(() {
+      setState(
+        () => _isDescricaoDiagnosticoFocused =
+            _descricaoDiagnosticoFocusNode.hasFocus,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _nomeFocusNode.dispose();
+    _dataNascimentoFocusNode.dispose();
+    _numeroDocumentoFocusNode.dispose();
+    _escolaFocusNode.dispose();
+    _descricaoDiagnosticoFocusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _selecionarDataNascimento() async {
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now().subtract(const Duration(days: 365 * 5)),
+      firstDate: DateTime.now().subtract(const Duration(days: 365 * 18)),
+      lastDate: DateTime.now(),
+      locale: const Locale('pt', 'MZ'),
+    );
+    if (picked != null) {
+      setState(() {
+        _dataNascimentoController.text = _formatarData(picked);
+        if (_dataNascimentoError != null) _dataNascimentoError = null;
+      });
+    }
+  }
+
+  String _formatarData(DateTime date) {
+    return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  bool _validarCampos() {
+    bool isValid = true;
+
+    setState(() {
+      // Nome completo (OBRIGATÓRIO)
+      if (_nomeController.text.isEmpty) {
+        _nomeError = 'Por favor, preencha o nome completo';
+        isValid = false;
+      } else {
+        _nomeError = null;
+      }
+
+      // Data de nascimento (OBRIGATÓRIO)
+      if (_dataNascimentoController.text.isEmpty) {
+        _dataNascimentoError = 'Por favor, selecione a data de nascimento';
+        isValid = false;
+      } else {
+        _dataNascimentoError = null;
+      }
+
+      // Gênero (OBRIGATÓRIO)
+      if (_generoSelecionado == null) {
+        _generoError = 'Por favor, selecione o gênero';
+        isValid = false;
+      } else {
+        _generoError = null;
+      }
+
+      // Tipo de documento (OBRIGATÓRIO)
+      if (_tipoDocumentoSelecionado == null) {
+        _tipoDocumentoError = 'Por favor, selecione o tipo de documento';
+        isValid = false;
+      } else {
+        _tipoDocumentoError = null;
+      }
+
+      // Número do documento (OBRIGATÓRIO)
+      if (_numeroDocumentoController.text.isEmpty) {
+        _numeroDocumentoError = 'Por favor, preencha o número do documento';
+        isValid = false;
+      } else {
+        _numeroDocumentoError = null;
+      }
+
+      // Província (OBRIGATÓRIO)
+      if (_provinciaSelecionada == null) {
+        _provinciaError = 'Por favor, selecione a província';
+        isValid = false;
+      } else {
+        _provinciaError = null;
+      }
+
+      // Escola (OPCIONAL) - não valida
+      _escolaError = null;
+
+      // Classe (OPCIONAL) - não valida
+      _classeError = null;
+
+      // Diagnóstico prévio (OBRIGATÓRIO)
+      if (_diagnosticoPrevio == null) {
+        _diagnosticoPrevioError = 'Por favor, indique se há diagnóstico prévio';
+        isValid = false;
+      } else {
+        _diagnosticoPrevioError = null;
+      }
+
+      // Descrição do diagnóstico (OBRIGATÓRIO)
+      if (_descricaoDiagnosticoController.text.isEmpty) {
+        _descricaoDiagnosticoError =
+            'Por favor, preencha a descrição do diagnóstico prévio';
+        isValid = false;
+      } else {
+        _descricaoDiagnosticoError = null;
+      }
+
+      // Termos (OBRIGATÓRIO)
+      if (!_aceitaTermos) {
+        _termosError =
+            'Você deve aceitar os termos de partilha e uso dos dados';
+        isValid = false;
+      } else {
+        _termosError = null;
+      }
+    });
+
+    return isValid;
+  }
+
+  void _registrarEducando() {
+    if (_validarCampos()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Educando registrado com sucesso!'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      Navigator.pop(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white, // Fundo branco
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back,
+            color: Color.fromARGB(255, 31, 42, 68),
+          ),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          'Registrar Educando',
+          style: GoogleFonts.poppins(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: const Color.fromARGB(255, 31, 42, 68),
+          ),
+        ),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
+          child: Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: const Color.fromARGB(255, 244, 250, 252), // Azul claro
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.grey[300]!, width: 1.5),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(20.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Título
+                  Text(
+                    'Dados do Educando',
+                    style: GoogleFonts.poppins(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: const Color.fromARGB(255, 31, 42, 68),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Preencha todas as informações abaixo (* campos obrigatórios)',
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Campo Nome Completo (OBRIGATÓRIO)
+                  _buildTextField(
+                    label: 'Nome Completo',
+                    hint: 'Digite o nome completo do educando',
+                    controller: _nomeController,
+                    focusNode: _nomeFocusNode,
+                    isFocused: _isNomeFocused,
+                    error: _nomeError,
+                    icon: Icons.person_outline,
+                    required: true,
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Campo Data de Nascimento (OBRIGATÓRIO)
+                  _buildDateField(),
+                  const SizedBox(height: 16),
+
+                  // Campo Gênero (OBRIGATÓRIO)
+                  _buildGeneroField(),
+                  const SizedBox(height: 16),
+
+                  // Documento de Identificação (OBRIGATÓRIO)
+                  _buildDocumentoField(),
+                  const SizedBox(height: 16),
+
+                  // Província (OBRIGATÓRIO)
+                  _buildDropdownField(
+                    label: 'Província',
+                    value: _provinciaSelecionada,
+                    hint: 'Selecione a província',
+                    items: _provinciasMocambique,
+                    onChanged: (value) {
+                      setState(() {
+                        _provinciaSelecionada = value;
+                        if (_provinciaError != null) _provinciaError = null;
+                      });
+                    },
+                    error: _provinciaError,
+                    icon: Icons.location_on_outlined,
+                    required: true,
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Escola (OPCIONAL) - sem asterisco
+                  _buildTextField(
+                    label: 'Escola',
+                    hint: 'Nome da escola onde estuda (opcional)',
+                    controller: _escolaController,
+                    focusNode: _escolaFocusNode,
+                    isFocused: _isEscolaFocused,
+                    error: _escolaError,
+                    icon: Icons.school_outlined,
+                    required: false,
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Classe (OPCIONAL) - sem asterisco
+                  _buildDropdownField(
+                    label: 'Classe',
+                    value: _classeSelecionada,
+                    hint: 'Selecione a classe (opcional)',
+                    items: _classes,
+                    onChanged: (value) {
+                      setState(() {
+                        _classeSelecionada = value;
+                        if (_classeError != null) _classeError = null;
+                      });
+                    },
+                    error: _classeError,
+                    icon: Icons.class_outlined,
+                    required: false,
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Indicação de Diagnóstico Prévio (OBRIGATÓRIO)
+                  _buildDropdownField(
+                    label: 'Indicação de Diagnóstico Prévio',
+                    value: _diagnosticoPrevio,
+                    hint: 'Selecione',
+                    items: _diagnosticosPrevios,
+                    onChanged: (value) {
+                      setState(() {
+                        _diagnosticoPrevio = value;
+                        if (_diagnosticoPrevioError != null)
+                          _diagnosticoPrevioError = null;
+                      });
+                    },
+                    error: _diagnosticoPrevioError,
+                    icon: Icons.health_and_safety_outlined,
+                    required: true,
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Descrição do Diagnóstico Prévio (OBRIGATÓRIO)
+                  _buildTextField(
+                    label: 'Descrição do Diagnóstico Prévio',
+                    hint: 'Descreva detalhadamente o diagnóstico',
+                    controller: _descricaoDiagnosticoController,
+                    focusNode: _descricaoDiagnosticoFocusNode,
+                    isFocused: _isDescricaoDiagnosticoFocused,
+                    error: _descricaoDiagnosticoError,
+                    icon: Icons.description_outlined,
+                    maxLines: 3,
+                    required: true,
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Checkbox de Termos (OBRIGATÓRIO)
+                  _buildTermsCheckbox(),
+
+                  const SizedBox(height: 24),
+
+                  // Botão Registrar
+                  Center(
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: _registrarEducando,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color.fromARGB(
+                            255,
+                            31,
+                            42,
+                            68,
+                          ),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          elevation: 2,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              'Registrar Educando',
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(Icons.arrow_forward, size: 16),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTextField({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    required FocusNode focusNode,
+    required bool isFocused,
+    required String? error,
+    required IconData icon,
+    int maxLines = 1,
+    TextInputType keyboardType = TextInputType.text,
+    bool required = false,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFF333333),
+              ),
+            ),
+            if (required)
+              Text(
+                ' *',
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.red,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Container(
+          width: double.infinity,
+          height: maxLines > 1 ? null : 44,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: isFocused
+                  ? const Color(0xFFCE93D8)
+                  : (error != null ? Colors.red : Colors.grey[300]!),
+              width: isFocused ? 2 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: isFocused ? const Color(0xFFCE93D8) : Colors.grey[500],
+                ),
+              ),
+              Expanded(
+                child: TextField(
+                  focusNode: focusNode,
+                  controller: controller,
+                  keyboardType: keyboardType,
+                  maxLines: maxLines,
+                  style: GoogleFonts.poppins(fontSize: 13),
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    hintStyle: const TextStyle(
+                      color: Color(0xFFBDBDBD),
+                      fontSize: 12,
+                    ),
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.symmetric(
+                      vertical: maxLines > 1 ? 12 : 12,
+                      horizontal: 0,
+                    ),
+                    isDense: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 8),
+            child: Text(
+              error,
+              style: const TextStyle(color: Colors.red, fontSize: 10),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDateField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Data de Nascimento',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFF333333),
+              ),
+            ),
+            Text(
+              ' *',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Colors.red,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        GestureDetector(
+          onTap: _selecionarDataNascimento,
+          child: Container(
+            width: double.infinity,
+            height: 44,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: _isDataNascimentoFocused
+                    ? const Color(0xFFCE93D8)
+                    : (_dataNascimentoError != null
+                          ? Colors.red
+                          : Colors.grey[300]!),
+                width: _isDataNascimentoFocused ? 2 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Icon(
+                    Icons.cake_outlined,
+                    size: 18,
+                    color: _isDataNascimentoFocused
+                        ? const Color(0xFFCE93D8)
+                        : Colors.grey[500],
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    _dataNascimentoController.text.isEmpty
+                        ? 'dd/mm/aaaa'
+                        : _dataNascimentoController.text,
+                    style: GoogleFonts.poppins(
+                      fontSize: 13,
+                      color: _dataNascimentoController.text.isEmpty
+                          ? const Color(0xFFBDBDBD)
+                          : Colors.black,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: const Icon(
+                    Icons.calendar_today,
+                    size: 18,
+                    color: Colors.grey,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_dataNascimentoError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 8),
+            child: Text(
+              _dataNascimentoError!,
+              style: const TextStyle(color: Colors.red, fontSize: 10),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildGeneroField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Gênero',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFF333333),
+              ),
+            ),
+            Text(
+              ' *',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Colors.red,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Container(
+          width: double.infinity,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: _generoError != null ? Colors.red : Colors.grey[300]!,
+              width: 1,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Radio<String>(
+                        value: 'Masculino',
+                        groupValue: _generoSelecionado,
+                        onChanged: (value) {
+                          setState(() {
+                            _generoSelecionado = value;
+                            if (_generoError != null) _generoError = null;
+                          });
+                        },
+                        activeColor: const Color(0xFFCE93D8),
+                      ),
+                      Text(
+                        'Masculino',
+                        style: GoogleFonts.poppins(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Radio<String>(
+                        value: 'Feminino',
+                        groupValue: _generoSelecionado,
+                        onChanged: (value) {
+                          setState(() {
+                            _generoSelecionado = value;
+                            if (_generoError != null) _generoError = null;
+                          });
+                        },
+                        activeColor: const Color(0xFFCE93D8),
+                      ),
+                      Text(
+                        'Feminino',
+                        style: GoogleFonts.poppins(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_generoError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 8),
+            child: Text(
+              _generoError!,
+              style: const TextStyle(color: Colors.red, fontSize: 10),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDropdownField({
+    required String label,
+    required String? value,
+    required String hint,
+    required List<String> items,
+    required void Function(String?) onChanged,
+    required String? error,
+    required IconData icon,
+    bool required = false,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFF333333),
+              ),
+            ),
+            if (required)
+              Text(
+                ' *',
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.red,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Container(
+          width: double.infinity,
+          height: 44,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: error != null ? Colors.red : Colors.grey[300]!,
+              width: 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(icon, size: 18, color: Colors.grey[500]),
+              ),
+              Expanded(
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: value,
+                    hint: Text(
+                      hint,
+                      style: TextStyle(color: Colors.grey[400], fontSize: 12),
+                    ),
+                    isExpanded: true,
+                    items: items.map((item) {
+                      return DropdownMenuItem<String>(
+                        value: item,
+                        child: Text(
+                          item,
+                          style: GoogleFonts.poppins(
+                            fontSize: 13,
+                            color: Colors.black,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: onChanged,
+                    icon: const Icon(Icons.arrow_drop_down, color: Colors.grey),
+                    iconSize: 24,
+                    padding: const EdgeInsets.symmetric(horizontal: 0),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 8),
+            child: Text(
+              error,
+              style: const TextStyle(color: Colors.red, fontSize: 10),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDocumentoField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Documento de Identificação',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFF333333),
+              ),
+            ),
+            Text(
+              ' *',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Colors.red,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        // Linha com Tipo e Número do documento lado a lado
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Dropdown para tipo de documento
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: _tipoDocumentoError != null
+                            ? Colors.red
+                            : Colors.grey[300]!,
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Icon(
+                            Icons.assignment_outlined,
+                            size: 18,
+                            color: Colors.grey[500],
+                          ),
+                        ),
+                        Expanded(
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: _tipoDocumentoSelecionado,
+                              hint: Text(
+                                'Tipo',
+                                style: TextStyle(
+                                  color: Colors.grey[400],
+                                  fontSize: 12,
+                                ),
+                              ),
+                              isExpanded: true,
+                              items: _tiposDocumento.map((tipo) {
+                                return DropdownMenuItem<String>(
+                                  value: tipo['value'],
+                                  child: Text(
+                                    tipo['label'],
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 13,
+                                      color: Colors.black,
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (value) {
+                                setState(() {
+                                  _tipoDocumentoSelecionado = value;
+                                  if (_tipoDocumentoError != null)
+                                    _tipoDocumentoError = null;
+                                });
+                              },
+                              icon: const Icon(
+                                Icons.arrow_drop_down,
+                                color: Colors.grey,
+                              ),
+                              iconSize: 24,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_tipoDocumentoError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, left: 8),
+                      child: Text(
+                        _tipoDocumentoError!,
+                        style: const TextStyle(color: Colors.red, fontSize: 10),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            // Campo para número do documento
+            Expanded(
+              flex: 7,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: _isNumeroDocumentoFocused
+                            ? const Color(0xFFCE93D8)
+                            : (_numeroDocumentoError != null
+                                  ? Colors.red
+                                  : Colors.grey[300]!),
+                        width: _isNumeroDocumentoFocused ? 2 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Icon(
+                            Icons.numbers_outlined,
+                            size: 18,
+                            color: _isNumeroDocumentoFocused
+                                ? const Color(0xFFCE93D8)
+                                : Colors.grey[500],
+                          ),
+                        ),
+                        Expanded(
+                          child: TextField(
+                            focusNode: _numeroDocumentoFocusNode,
+                            controller: _numeroDocumentoController,
+                            keyboardType: TextInputType.text,
+                            style: GoogleFonts.poppins(fontSize: 13),
+                            decoration: const InputDecoration(
+                              hintText: 'Número do documento',
+                              hintStyle: TextStyle(
+                                color: Color(0xFFBDBDBD),
+                                fontSize: 12,
+                              ),
+                              border: InputBorder.none,
+                              contentPadding: EdgeInsets.symmetric(
+                                vertical: 12,
+                              ),
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_numeroDocumentoError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, left: 8),
+                      child: Text(
+                        _numeroDocumentoError!,
+                        style: const TextStyle(color: Colors.red, fontSize: 10),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTermsCheckbox() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Termos e Condições',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFF333333),
+              ),
+            ),
+            Text(
+              ' *',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Colors.red,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        GestureDetector(
+          onTap: () {
+            setState(() {
+              _aceitaTermos = !_aceitaTermos;
+              if (_aceitaTermos) {
+                _termosError = null;
+              }
+            });
+          },
+          child: Container(
+            width: double.infinity,
+            child: Stack(
+              children: [
+                Container(
+                  width: double.infinity,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Checkbox(
+                        value: _aceitaTermos,
+                        onChanged: (bool? value) {
+                          setState(() {
+                            _aceitaTermos = value ?? false;
+                            if (_aceitaTermos) {
+                              _termosError = null;
+                            }
+                          });
+                        },
+                        activeColor: const Color.fromARGB(255, 31, 42, 68),
+                        checkColor: Colors.white,
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            'Autorizo a partilha e uso dos dados aqui inseridos para fins educacionais e de acompanhamento do educando',
+                            style: GoogleFonts.poppins(
+                              fontSize: 11,
+                              color: const Color(0xFF333333),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: DashedBorderPainter(
+                      color: _termosError != null
+                          ? Colors.red
+                          : const Color(0xFFCE93D8),
+                      strokeWidth: 1.5,
+                      dashPattern: const [6, 4],
+                      borderRadius: 8,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_termosError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 8),
+            child: Text(
+              _termosError!,
+              style: const TextStyle(color: Colors.red, fontSize: 10),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// Painter para borda tracejada
+class DashedBorderPainter extends CustomPainter {
+  final Color color;
+  final double strokeWidth;
+  final List<double> dashPattern;
+  final double borderRadius;
+
+  DashedBorderPainter({
+    required this.color,
+    required this.strokeWidth,
+    required this.dashPattern,
+    this.borderRadius = 8,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke;
+
+    final rect = Rect.fromLTWH(
+      strokeWidth / 2,
+      strokeWidth / 2,
+      size.width - strokeWidth,
+      size.height - strokeWidth,
+    );
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(borderRadius));
+    final path = Path()..addRRect(rrect);
+
+    final metrics = path.computeMetrics().toList();
+    for (final metric in metrics) {
+      double distance = 0;
+      while (distance < metric.length) {
+        final startDistance = distance;
+        final endDistance = (distance + dashPattern[0]) > metric.length
+            ? metric.length
+            : distance + dashPattern[0];
+
+        final extractPath = metric.extractPath(startDistance, endDistance);
+        canvas.drawPath(extractPath, paint);
+
+        distance += dashPattern[0] + dashPattern[1];
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
