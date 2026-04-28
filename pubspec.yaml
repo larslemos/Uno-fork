@@ -37,6 +37,8 @@ dependencies:
   google_fonts: ^8.0.2
   shared_preferences: ^2.5.5
   flutter_launcher_icons: ^0.14.4
+  flutter_localizations:
+    sdk: flutter
 
 flutter_launcher_icons:
   android: true

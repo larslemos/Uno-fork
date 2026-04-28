@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:uno/screens/home/register.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
+
+// Importe o modelo se estiver em arquivo separado
+// import 'package:uno/models/educando_data.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -10,20 +14,13 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final List<EducandoData> _educandos = [
-    EducandoData(
-      nome: 'Vlad Nguila',
-      status: 'Completo',
-      statusColor: Colors.green,
-      ultimaAtualizacao: 'há 2 dias',
-    ),
-    EducandoData(
-      nome: 'Denilson Tech',
-      status: 'Em progresso',
-      statusColor: const Color(0xFF9C27B0),
-      ultimaAtualizacao: 'há 2 dias',
-    ),
-  ];
+  final List<EducandoData> _educandos = [];
+
+  void _adicionarEducando(EducandoData novoEducando) {
+    setState(() {
+      _educandos.add(novoEducando);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,13 +32,12 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. CABEÇALHO (Logo e Notificações)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Image.asset(
                     Localfiles.logo2,
-                    width: 140, // Tamanho ajustado para não dominar a tela
+                    width: 140,
                     height: 80,
                     fit: BoxFit.contain,
                     errorBuilder: (context, error, stackTrace) => const Icon(
@@ -60,10 +56,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ],
               ),
-
               const SizedBox(height: 10),
-
-              // 2. TÍTULOS
               Text(
                 'Seus educandos',
                 style: GoogleFonts.poppins(
@@ -81,29 +74,21 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: Colors.grey[600],
                 ),
               ),
-
               const SizedBox(height: 24),
-
-              // 3. ÁREA DE CONTEÚDO (Lista + Botão Adicionar)
-              // O Expanded faz com que esta área use todo o espaço até a BottomBar
               Expanded(
-                child: ListView(
-                  physics: const BouncingScrollPhysics(),
-                  children: [
-                    // Cards dos Educandos
-                    ..._educandos
-                        .map((educando) => _buildEducandoCard(educando))
-                        .toList(),
-
-                    const SizedBox(height: 8),
-
-                    // Widget Adicionar Educando
-                    _buildAddButton(),
-
-                    // Espaço extra no final para não "colar" na barra de navegação
-                    const SizedBox(height: 40),
-                  ],
-                ),
+                child: _educandos.isEmpty
+                    ? _buildEmptyState()
+                    : ListView(
+                        physics: const BouncingScrollPhysics(),
+                        children: [
+                          ..._educandos
+                              .map((educando) => _buildEducandoCard(educando))
+                              .toList(),
+                          const SizedBox(height: 8),
+                          _buildAddButton(),
+                          const SizedBox(height: 40),
+                        ],
+                      ),
               ),
             ],
           ),
@@ -112,7 +97,37 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // Widget para construir o Card do Educando
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.person_outline, size: 80, color: Colors.grey[400]),
+          const SizedBox(height: 16),
+          Text(
+            'Nenhum educando cadastrado',
+            style: GoogleFonts.poppins(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey[600],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Clique no botão abaixo para adicionar',
+            style: GoogleFonts.poppins(
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              color: Colors.grey[500],
+            ),
+          ),
+          const SizedBox(height: 32),
+          _buildAddButton(),
+        ],
+      ),
+    );
+  }
+
   Widget _buildEducandoCard(EducandoData educando) {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -195,10 +210,31 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // Widget para construir o botão de adicionar com borda tracejada
   Widget _buildAddButton() {
     return GestureDetector(
-      onTap: () {},
+      onTap: () async {
+        final novoEducando = await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const RegisterEducandoScreen(),
+          ),
+        );
+
+        if (novoEducando != null && novoEducando is EducandoData) {
+          _adicionarEducando(novoEducando);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  '${novoEducando.nome} foi adicionado com sucesso!',
+                ),
+                backgroundColor: Colors.green,
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          }
+        }
+      },
       child: Stack(
         children: [
           Container(
@@ -209,6 +245,7 @@ class _HomeScreenState extends State<HomeScreen> {
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Image.asset(
                   Localfiles.add,
@@ -229,7 +266,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-          // A borda tracejada por cima do container
           Positioned.fill(
             child: CustomPaint(
               painter: DashedBorderPainter(
@@ -246,22 +282,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// Modelo de Dados
-class EducandoData {
-  final String nome;
-  final String status;
-  final Color statusColor;
-  final String ultimaAtualizacao;
+// REMOVA esta classe daqui se ela já existe no register.dart
+// class EducandoData { ... }
 
-  EducandoData({
-    required this.nome,
-    required this.status,
-    required this.statusColor,
-    required this.ultimaAtualizacao,
-  });
-}
-
-// Painter para a borda tracejada (mantido conforme seu original)
 class DashedBorderPainter extends CustomPainter {
   final Color color;
   final double strokeWidth;

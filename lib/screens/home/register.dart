@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+// Import do modelo EducandoData (ajuste o caminho conforme necessário)
+// import 'home_screen.dart';
+
 class RegisterEducandoScreen extends StatefulWidget {
   const RegisterEducandoScreen({super.key});
 
@@ -134,10 +137,26 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
   Future<void> _selecionarDataNascimento() async {
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: DateTime.now().subtract(const Duration(days: 365 * 5)),
-      firstDate: DateTime.now().subtract(const Duration(days: 365 * 18)),
+      initialDate: DateTime.now().subtract(
+        const Duration(days: 365 * 5),
+      ), // 5 anos atrás
+      firstDate: DateTime(1990), // ALTERADO: de 1990 ao invés de 18 anos atrás
       lastDate: DateTime.now(),
       locale: const Locale('pt', 'MZ'),
+      builder: (BuildContext context, Widget? child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: Color.fromARGB(255, 31, 42, 68),
+              onPrimary: Colors.white,
+              surface: Colors.white,
+              onSurface: Colors.black,
+            ),
+            dialogBackgroundColor: Colors.white,
+          ),
+          child: child!,
+        );
+      },
     );
     if (picked != null) {
       setState(() {
@@ -155,7 +174,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
     bool isValid = true;
 
     setState(() {
-      // Nome completo (OBRIGATÓRIO)
       if (_nomeController.text.isEmpty) {
         _nomeError = 'Por favor, preencha o nome completo';
         isValid = false;
@@ -163,7 +181,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         _nomeError = null;
       }
 
-      // Data de nascimento (OBRIGATÓRIO)
       if (_dataNascimentoController.text.isEmpty) {
         _dataNascimentoError = 'Por favor, selecione a data de nascimento';
         isValid = false;
@@ -171,7 +188,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         _dataNascimentoError = null;
       }
 
-      // Gênero (OBRIGATÓRIO)
       if (_generoSelecionado == null) {
         _generoError = 'Por favor, selecione o gênero';
         isValid = false;
@@ -179,7 +195,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         _generoError = null;
       }
 
-      // Tipo de documento (OBRIGATÓRIO)
       if (_tipoDocumentoSelecionado == null) {
         _tipoDocumentoError = 'Por favor, selecione o tipo de documento';
         isValid = false;
@@ -187,7 +202,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         _tipoDocumentoError = null;
       }
 
-      // Número do documento (OBRIGATÓRIO)
       if (_numeroDocumentoController.text.isEmpty) {
         _numeroDocumentoError = 'Por favor, preencha o número do documento';
         isValid = false;
@@ -195,7 +209,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         _numeroDocumentoError = null;
       }
 
-      // Província (OBRIGATÓRIO)
       if (_provinciaSelecionada == null) {
         _provinciaError = 'Por favor, selecione a província';
         isValid = false;
@@ -203,13 +216,9 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         _provinciaError = null;
       }
 
-      // Escola (OPCIONAL) - não valida
       _escolaError = null;
-
-      // Classe (OPCIONAL) - não valida
       _classeError = null;
 
-      // Diagnóstico prévio (OBRIGATÓRIO)
       if (_diagnosticoPrevio == null) {
         _diagnosticoPrevioError = 'Por favor, indique se há diagnóstico prévio';
         isValid = false;
@@ -217,7 +226,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         _diagnosticoPrevioError = null;
       }
 
-      // Descrição do diagnóstico (OBRIGATÓRIO)
       if (_descricaoDiagnosticoController.text.isEmpty) {
         _descricaoDiagnosticoError =
             'Por favor, preencha a descrição do diagnóstico prévio';
@@ -226,7 +234,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         _descricaoDiagnosticoError = null;
       }
 
-      // Termos (OBRIGATÓRIO)
       if (!_aceitaTermos) {
         _termosError =
             'Você deve aceitar os termos de partilha e uso dos dados';
@@ -241,20 +248,23 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
 
   void _registrarEducando() {
     if (_validarCampos()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Educando registrado com sucesso!'),
-          backgroundColor: Colors.green,
-        ),
+      // Criar o objeto EducandoData para retornar
+      final novoEducando = EducandoData(
+        nome: _nomeController.text,
+        status: 'Pendente', // Status inicial
+        statusColor: Colors.orange,
+        ultimaAtualizacao: 'agora mesmo',
       );
-      Navigator.pop(context);
+
+      // Retornar o educando para a tela anterior
+      Navigator.pop(context, novoEducando);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white, // Fundo branco
+      backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
@@ -281,7 +291,7 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
           child: Container(
             width: double.infinity,
             decoration: BoxDecoration(
-              color: const Color.fromARGB(255, 244, 250, 252), // Azul claro
+              color: const Color.fromARGB(255, 244, 250, 252),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: Colors.grey[300]!, width: 1.5),
             ),
@@ -290,7 +300,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Título
                   Text(
                     'Dados do Educando',
                     style: GoogleFonts.poppins(
@@ -310,7 +319,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // Campo Nome Completo (OBRIGATÓRIO)
                   _buildTextField(
                     label: 'Nome Completo',
                     hint: 'Digite o nome completo do educando',
@@ -323,19 +331,15 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Campo Data de Nascimento (OBRIGATÓRIO)
                   _buildDateField(),
                   const SizedBox(height: 16),
 
-                  // Campo Gênero (OBRIGATÓRIO)
                   _buildGeneroField(),
                   const SizedBox(height: 16),
 
-                  // Documento de Identificação (OBRIGATÓRIO)
                   _buildDocumentoField(),
                   const SizedBox(height: 16),
 
-                  // Província (OBRIGATÓRIO)
                   _buildDropdownField(
                     label: 'Província',
                     value: _provinciaSelecionada,
@@ -353,7 +357,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Escola (OPCIONAL) - sem asterisco
                   _buildTextField(
                     label: 'Escola',
                     hint: 'Nome da escola onde estuda (opcional)',
@@ -366,7 +369,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Classe (OPCIONAL) - sem asterisco
                   _buildDropdownField(
                     label: 'Classe',
                     value: _classeSelecionada,
@@ -384,7 +386,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Indicação de Diagnóstico Prévio (OBRIGATÓRIO)
                   _buildDropdownField(
                     label: 'Indicação de Diagnóstico Prévio',
                     value: _diagnosticoPrevio,
@@ -403,7 +404,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Descrição do Diagnóstico Prévio (OBRIGATÓRIO)
                   _buildTextField(
                     label: 'Descrição do Diagnóstico Prévio',
                     hint: 'Descreva detalhadamente o diagnóstico',
@@ -417,12 +417,10 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Checkbox de Termos (OBRIGATÓRIO)
                   _buildTermsCheckbox(),
 
                   const SizedBox(height: 24),
 
-                  // Botão Registrar
                   Center(
                     child: SizedBox(
                       width: double.infinity,
@@ -869,11 +867,9 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
           ],
         ),
         const SizedBox(height: 4),
-        // Linha com Tipo e Número do documento lado a lado
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Dropdown para tipo de documento
             Expanded(
               flex: 3,
               child: Column(
@@ -958,7 +954,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            // Campo para número do documento
             Expanded(
               flex: 7,
               child: Column(
@@ -1103,7 +1098,7 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
                 ),
                 Positioned.fill(
                   child: CustomPaint(
-                    painter: DashedBorderPainter(
+                    painter: DashedBorderPainterRegister(
                       color: _termosError != null
                           ? Colors.red
                           : const Color(0xFFCE93D8),
@@ -1131,13 +1126,13 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
 }
 
 // Painter para borda tracejada
-class DashedBorderPainter extends CustomPainter {
+class DashedBorderPainterRegister extends CustomPainter {
   final Color color;
   final double strokeWidth;
   final List<double> dashPattern;
   final double borderRadius;
 
-  DashedBorderPainter({
+  DashedBorderPainterRegister({
     required this.color,
     required this.strokeWidth,
     required this.dashPattern,
@@ -1179,4 +1174,20 @@ class DashedBorderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+// Modelo de Dados (se não estiver em um arquivo separado)
+// Se você já tem a classe EducandoData em outro arquivo, remova esta parte
+class EducandoData {
+  final String nome;
+  final String status;
+  final Color statusColor;
+  final String ultimaAtualizacao;
+
+  EducandoData({
+    required this.nome,
+    required this.status,
+    required this.statusColor,
+    required this.ultimaAtualizacao,
+  });
 }
