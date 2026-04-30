@@ -66,18 +66,18 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
   Widget _buildEducandoCard(EducandoRelatorio educando) {
     return GestureDetector(
       onTap: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Carregando relatórios de ${educando.nome}...'),
-            backgroundColor: const Color.fromARGB(255, 31, 42, 68),
-            duration: const Duration(seconds: 1),
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) =>
+                RelatorioDetalheScreen(nomeEducando: educando.nome),
           ),
         );
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
-          color: const Color.fromARGB(150, 255, 244, 220), // Leve transparência
+          color: const Color.fromARGB(150, 255, 244, 220),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: const Color.fromARGB(222, 182, 181, 181).withOpacity(0.5),
@@ -89,7 +89,6 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Container da Foto/Ícone
               Container(
                 width: 55,
                 height: 55,
@@ -111,9 +110,7 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
                   ),
                 ),
               ),
-
-              const SizedBox(width: 16), // Espaço exato entre a foto e o texto
-              // Coluna de Texto ao lado da imagem
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -139,8 +136,6 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
                   ],
                 ),
               ),
-
-              // Ícone decorativo na direita
               const Icon(
                 Icons.arrow_forward_ios_rounded,
                 size: 16,
@@ -148,6 +143,270 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// TELA DE DETALHE DO RELATÓRIO
+// ============================================================
+
+class RelatorioDetalheScreen extends StatelessWidget {
+  final String nomeEducando;
+
+  const RelatorioDetalheScreen({super.key, required this.nomeEducando});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color.fromARGB(255, 251, 247, 239), // Fundo creme
+      appBar: AppBar(
+        backgroundColor: const Color.fromARGB(
+          255,
+          251,
+          247,
+          239,
+        ), // Mesma cor do background
+        elevation: 0, // Sem sombra para parecer integrado
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Color(0xFF1F294E)),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          'Detalhes do Relatório',
+          style: GoogleFonts.poppins(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF1F294E),
+          ),
+        ),
+        centerTitle: true,
+      ),
+      body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Título superior fino
+            Text(
+              'PLASIR - RELATORIO DE TRIAGEM UNIVERSAL',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w300,
+                color: Colors.grey[600],
+                letterSpacing: 0.5,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Devolutiva de Triagem',
+              style: GoogleFonts.poppins(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF1F294E),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // Widget principal com fundo mais escuro
+            Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: const Color.fromARGB(
+                  255,
+                  245,
+                  240,
+                  230,
+                ), // Creme mais escuro
+                borderRadius: BorderRadius.circular(16),
+              ),
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Aluno(A)
+                  Text(
+                    'Aluno(A)',
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF1F294E),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Nome do aluno
+                  Text(
+                    nomeEducando,
+                    style: GoogleFonts.poppins(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF1F294E),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Row com idade, sexo, nascimento
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '10 Anos',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          'Masculino',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          'Nas. 12/03/2026',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Escola
+                  Text(
+                    'Escola',
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF1F294E),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Escola primária completa Polana Caniço',
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                      color: Colors.grey[700],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Classe
+                  Row(
+                    children: [
+                      Text(
+                        '4a Classe',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.grey[700],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Triagem
+                  Text(
+                    'Triagem',
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF1F294E),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Triador(a)
+                  Row(
+                    children: [
+                      Text(
+                        'Triador(a):',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.grey[700],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Helena Tovela',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                          color: Colors.grey[700],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Supervisor(a)
+                  Row(
+                    children: [
+                      Text(
+                        'Supervisor(a):',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.grey[700],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Dr. Laercio Mondlane',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                          color: Colors.grey[700],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Duração
+                  Row(
+                    children: [
+                      Text(
+                        'Duração:',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.grey[700],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '28 min',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                          color: Colors.grey[700],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

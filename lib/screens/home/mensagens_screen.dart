@@ -19,6 +19,23 @@ class Conversa {
   });
 }
 
+// --- MODELO DE MENSAGEM ---
+class Message {
+  final String text;
+  final bool isMe;
+  final String time;
+  final bool isAudio;
+  final bool isImage;
+
+  Message({
+    required this.text,
+    required this.isMe,
+    required this.time,
+    this.isAudio = false,
+    this.isImage = false,
+  });
+}
+
 // --- DADOS EXTERNOS ---
 final List<Conversa> listaConversasConstantes = [
   Conversa(
@@ -51,6 +68,7 @@ final List<Conversa> listaConversasConstantes = [
   ),
 ];
 
+// --- TELA DE MENSAGENS ---
 class MensagensScreen extends StatefulWidget {
   const MensagensScreen({super.key});
 
@@ -142,8 +160,14 @@ class _MensagensScreenState extends State<MensagensScreen> {
 
   Widget _buildCleanConversaCard(Conversa conversa) {
     return InkWell(
-      // Sem Container branco em volta, apenas o conteúdo
-      onTap: () {},
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ChatMessages(nomeContato: conversa.nome),
+          ),
+        );
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
@@ -235,6 +259,342 @@ class _MensagensScreenState extends State<MensagensScreen> {
       child: Text(
         'Nenhuma conversa encontrada',
         style: GoogleFonts.poppins(color: Colors.grey),
+      ),
+    );
+  }
+}
+
+// --- TELA DE CHAT ---
+class ChatMessages extends StatefulWidget {
+  final String nomeContato;
+
+  const ChatMessages({super.key, required this.nomeContato});
+
+  @override
+  State<ChatMessages> createState() => _ChatMessagesState();
+}
+
+class _ChatMessagesState extends State<ChatMessages> {
+  final TextEditingController _messageController = TextEditingController();
+  final List<Message> _messages = [
+    Message(text: "Boa tarde, Tudo bem??", isMe: false, time: "14:30"),
+    Message(text: "Tudo sim e você?", isMe: true, time: "14:31"),
+    Message(text: "Estou bem, obrigado!", isMe: false, time: "14:32"),
+    Message(text: "Que bom! Vamos marcar algo?", isMe: true, time: "14:33"),
+  ];
+
+  bool _isRecordingAudio = false;
+
+  void _sendMessage() {
+    if (_messageController.text.trim().isEmpty) return;
+
+    setState(() {
+      _messages.add(
+        Message(
+          text: _messageController.text,
+          isMe: true,
+          time: _getCurrentTime(),
+        ),
+      );
+      _messageController.clear();
+    });
+  }
+
+  void _sendAudioMessage() {
+    setState(() {
+      _messages.add(
+        Message(
+          text: "Áudio de voz",
+          isMe: true,
+          time: _getCurrentTime(),
+          isAudio: true,
+        ),
+      );
+    });
+  }
+
+  void _sendImageMessage() {
+    setState(() {
+      _messages.add(
+        Message(
+          text: "Imagem enviada",
+          isMe: true,
+          time: _getCurrentTime(),
+          isImage: true,
+        ),
+      );
+    });
+  }
+
+  String _getCurrentTime() {
+    final now = DateTime.now();
+    return "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color.fromARGB(255, 251, 247, 239), // Creme
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 1,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Color(0xFF1F294E)),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          widget.nomeContato,
+          style: GoogleFonts.poppins(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF1F294E),
+          ),
+        ),
+        centerTitle: false,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.more_vert, color: Color(0xFF1F294E)),
+            onPressed: () {},
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView.builder(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              reverse: false,
+              itemCount: _messages.length,
+              itemBuilder: (context, index) {
+                final message = _messages[index];
+                return _buildMessageBubble(message);
+              },
+            ),
+          ),
+          _buildMessageInput(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessageBubble(Message message) {
+    return Align(
+      alignment: message.isMe ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.75,
+        ),
+        child: Column(
+          crossAxisAlignment: message.isMe
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: message.isMe
+                    ? const Color(0xFF1F294E) // Azul escuro
+                    : Colors.white, // Branco para quem recebeu
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(20),
+                  topRight: const Radius.circular(20),
+                  bottomLeft: Radius.circular(message.isMe ? 20 : 4),
+                  bottomRight: Radius.circular(message.isMe ? 4 : 20),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (message.isAudio)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.play_arrow,
+                          color: message.isMe
+                              ? Colors.white
+                              : const Color(0xFF1F294E),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            message.text,
+                            style: GoogleFonts.poppins(
+                              fontSize: 14,
+                              color: message.isMe
+                                  ? Colors.white
+                                  : Colors.black87,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          "0:12",
+                          style: GoogleFonts.poppins(
+                            fontSize: 10,
+                            color: message.isMe
+                                ? Colors.white70
+                                : Colors.grey[600],
+                          ),
+                        ),
+                      ],
+                    )
+                  else if (message.isImage)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 200,
+                          height: 150,
+                          decoration: BoxDecoration(
+                            color: Colors.grey[200],
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Center(
+                            child: Icon(
+                              Icons.image,
+                              size: 40,
+                              color: Colors.grey,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          message.text,
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            color: message.isMe
+                                ? Colors.white70
+                                : Colors.grey[600],
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Text(
+                      message.text,
+                      style: GoogleFonts.poppins(
+                        fontSize: 14,
+                        color: message.isMe ? Colors.white : Colors.black87,
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  Text(
+                    message.time,
+                    style: GoogleFonts.poppins(
+                      fontSize: 10,
+                      color: message.isMe ? Colors.white70 : Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMessageInput() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            offset: const Offset(0, -2),
+            blurRadius: 10,
+            color: Colors.black.withOpacity(0.05),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Botão de áudio
+          GestureDetector(
+            onLongPress: () {
+              setState(() {
+                _isRecordingAudio = true;
+              });
+              // Simula gravação de áudio
+              Future.delayed(const Duration(seconds: 2), () {
+                if (_isRecordingAudio) {
+                  setState(() {
+                    _isRecordingAudio = false;
+                  });
+                  _sendAudioMessage();
+                }
+              });
+            },
+            onLongPressUp: () {
+              if (_isRecordingAudio) {
+                setState(() {
+                  _isRecordingAudio = false;
+                });
+              }
+            },
+            child: Container(
+              padding: const EdgeInsets.all(8),
+              child: Icon(
+                _isRecordingAudio ? Icons.mic : Icons.mic_none,
+                color: _isRecordingAudio ? Colors.red : const Color(0xFF1F294E),
+                size: 24,
+              ),
+            ),
+          ),
+
+          // Campo de texto
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: const Color.fromARGB(255, 251, 247, 239),
+                borderRadius: BorderRadius.circular(25),
+              ),
+              child: Row(
+                children: [
+                  // Botão de galeria dentro do campo de texto
+                  GestureDetector(
+                    onTap: _sendImageMessage,
+                    child: Image.asset(
+                      Localfiles.add,
+                      width: 24,
+                      height: 24,
+                      errorBuilder: (_, __, ___) => Icon(
+                        Icons.add_photo_alternate,
+                        color: const Color(0xFF1F294E),
+                        size: 24,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _messageController,
+                      style: GoogleFonts.poppins(fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText: "Digite uma mensagem...",
+                        hintStyle: GoogleFonts.poppins(
+                          fontSize: 14,
+                          color: Colors.grey[400],
+                        ),
+                        border: InputBorder.none,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Botão de enviar
+          IconButton(
+            icon: const Icon(Icons.send, color: Color(0xFF1F294E)),
+            onPressed: _sendMessage,
+          ),
+        ],
       ),
     );
   }
