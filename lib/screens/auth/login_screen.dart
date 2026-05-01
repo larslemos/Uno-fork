@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:uno/core/api/api_service.dart';
+import 'package:uno/core/api/auth_manager.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
+import 'package:uno/widgets/bottom_nav_bar.dart';
+import 'package:uno/screens/auth/signup_screen.dart'; // ADICIONADO
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -13,12 +17,17 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isLoading = false;
+  String? _errorMessage;
 
   final FocusNode _emailFocusNode = FocusNode();
   final FocusNode _passwordFocusNode = FocusNode();
 
   bool _isEmailFocused = false;
   bool _isPasswordFocused = false;
+
+  // Gerenciador de autenticação
+  final AuthManager _authManager = AuthManager();
 
   @override
   void initState() {
@@ -39,7 +48,155 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _emailFocusNode.dispose();
     _passwordFocusNode.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
+  }
+
+  // Método para fazer login
+  Future<void> _handleLogin() async {
+    // Validação dos campos
+    if (_emailController.text.trim().isEmpty) {
+      setState(() {
+        _errorMessage = 'Por favor, insira o seu email';
+      });
+      return;
+    }
+
+    if (_passwordController.text.trim().isEmpty) {
+      setState(() {
+        _errorMessage = 'Por favor, insira a sua senha';
+      });
+      return;
+    }
+
+    if (_passwordController.text.length < 6) {
+      setState(() {
+        _errorMessage = 'A senha deve ter no mínimo 6 caracteres';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await _authManager.login(
+        identifier: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+
+      if (mounted) {
+        // Login bem sucedido
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Login realizado com sucesso!'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
+
+        // Navegar para Home
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const BottomNavBar()),
+        );
+      }
+    } on TokenExpiredException catch (e) {
+      // Token expirado
+      setState(() {
+        _errorMessage = e.message;
+        _isLoading = false;
+      });
+    } on ValidationException catch (e) {
+      // Erro de validação (campos inválidos)
+      setState(() {
+        _errorMessage = _formatValidationErrors(e.errors);
+        _isLoading = false;
+      });
+    } on ApiException catch (e) {
+      // Erro da API
+      setState(() {
+        _errorMessage = e.message;
+        _isLoading = false;
+      });
+    } catch (e) {
+      // Erro desconhecido
+      setState(() {
+        _errorMessage = 'Erro inesperado. Tente novamente.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  // Formatar mensagens de erro de validação
+  String _formatValidationErrors(Map<String, dynamic> errors) {
+    final messages = <String>[];
+    errors.forEach((field, fieldErrors) {
+      if (fieldErrors is List) {
+        messages.addAll(fieldErrors.cast<String>());
+      } else {
+        messages.add(fieldErrors.toString());
+      }
+    });
+    return messages.join('\n');
+  }
+
+  // Método para recuperar senha
+  Future<void> _handleForgotPassword() async {
+    final email = _emailController.text.trim();
+
+    if (email.isEmpty) {
+      setState(() {
+        _errorMessage = 'Digite seu email para recuperar a senha';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      await _authManager.apiService.forgotPassword(email: email);
+
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Email enviado!'),
+            content: Text(
+              'Enviamos um link de recuperação de senha para $email',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
+    } on TokenExpiredException {
+      setState(() {
+        _errorMessage = 'Sessão expirada. Faça login novamente.';
+      });
+    } on ApiException catch (e) {
+      setState(() {
+        _errorMessage = e.message;
+      });
+    } catch (e) {
+      setState(() {
+        _errorMessage = 'Erro ao enviar email de recuperação';
+      });
+    } finally {
+      setState(() {
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -60,6 +217,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         const SizedBox(height: 40),
 
+                        // Logo
                         Center(
                           child: Image.asset(
                             Localfiles.logo2,
@@ -76,6 +234,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
 
+                        // Formulário de Login
                         Center(
                           child: Container(
                             width: MediaQuery.of(context).size.width * 0.80,
@@ -102,6 +261,27 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
 
                                   const SizedBox(height: 32),
+
+                                  // Mensagem de erro (se houver)
+                                  if (_errorMessage != null)
+                                    Container(
+                                      padding: const EdgeInsets.all(12),
+                                      margin: const EdgeInsets.only(bottom: 16),
+                                      decoration: BoxDecoration(
+                                        color: Colors.red.shade50,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: Colors.red.shade200,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        _errorMessage!,
+                                        style: GoogleFonts.poppins(
+                                          color: Colors.red.shade700,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
 
                                   // Campo de Email
                                   Column(
@@ -143,6 +323,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                                 controller: _emailController,
                                                 keyboardType:
                                                     TextInputType.emailAddress,
+                                                enabled: !_isLoading,
                                                 style: GoogleFonts.poppins(
                                                   fontSize: 14,
                                                 ),
@@ -185,7 +366,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                                   const SizedBox(height: 20),
 
-                                  // Campo de Senha com Localfiles.eye
+                                  // Campo de Senha
                                   Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -224,6 +405,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                                 focusNode: _passwordFocusNode,
                                                 controller: _passwordController,
                                                 obscureText: _obscurePassword,
+                                                enabled: !_isLoading,
                                                 style: GoogleFonts.poppins(
                                                   fontSize: 14,
                                                 ),
@@ -257,10 +439,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                                                   );
                                                                 },
                                                           )
-                                                        : Icon(
+                                                        : const Icon(
                                                             Icons.visibility,
-                                                            color: Colors
-                                                                .grey[500],
+                                                            color: Colors.grey,
                                                             size: 20,
                                                           ),
                                                     onPressed: () {
@@ -299,14 +480,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
                                   const SizedBox(height: 12),
 
+                                  // Esqueceu a senha
                                   Align(
                                     alignment: Alignment.centerRight,
                                     child: GestureDetector(
-                                      onTap: () {},
+                                      onTap: _isLoading
+                                          ? null
+                                          : _handleForgotPassword,
                                       child: Text(
                                         'Esqueceu a senha?',
                                         style: GoogleFonts.poppins(
-                                          color: Colors.grey[600],
+                                          color: _isLoading
+                                              ? Colors.grey[400]
+                                              : Colors.grey[600],
                                           fontSize: 12,
                                           decoration: TextDecoration.underline,
                                         ),
@@ -316,10 +502,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
                                   const SizedBox(height: 32),
 
+                                  // Botão Entrar
                                   SizedBox(
                                     width: double.infinity,
                                     child: ElevatedButton(
-                                      onPressed: () {},
+                                      onPressed: _isLoading
+                                          ? null
+                                          : _handleLogin,
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: const Color(
                                           0xFF1F294E,
@@ -335,25 +524,37 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                         elevation: 2,
                                       ),
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            'Entrar',
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w800,
+                                      child: _isLoading
+                                          ? const SizedBox(
+                                              height: 24,
+                                              width: 24,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                valueColor:
+                                                    AlwaysStoppedAnimation<
+                                                      Color
+                                                    >(Colors.white),
+                                              ),
+                                            )
+                                          : Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Text(
+                                                  'Entrar',
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                const Icon(
+                                                  Icons.arrow_forward,
+                                                  size: 30,
+                                                  weight: 800,
+                                                ),
+                                              ],
                                             ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          const Icon(
-                                            Icons.arrow_forward,
-                                            size: 30,
-                                            weight: 800,
-                                          ),
-                                        ],
-                                      ),
                                     ),
                                   ),
                                 ],
@@ -364,13 +565,27 @@ class _LoginScreenState extends State<LoginScreen> {
 
                         const SizedBox(height: 30),
 
+                        // Criar conta - CORRIGIDO: vai para SignupScreen diretamente
                         Center(
                           child: GestureDetector(
-                            onTap: () {},
+                            onTap: _isLoading
+                                ? null
+                                : () {
+                                    // Navegação direta para SignupScreen
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            const SignupScreen(),
+                                      ),
+                                    );
+                                  },
                             child: Text(
                               'Ainda não tem conta? Criar',
                               style: GoogleFonts.poppins(
-                                color: Colors.grey[600],
+                                color: _isLoading
+                                    ? Colors.grey[400]
+                                    : Colors.grey[600],
                                 fontSize: 13,
                                 decoration: TextDecoration.underline,
                               ),
@@ -380,13 +595,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
                         const SizedBox(height: 16),
 
+                        // Precisa de ajuda
                         Center(
                           child: GestureDetector(
-                            onTap: () {},
+                            onTap: _isLoading ? null : () {},
                             child: Text(
                               'Precisa de ajuda?',
                               style: GoogleFonts.poppins(
-                                color: Colors.grey[600],
+                                color: _isLoading
+                                    ? Colors.grey[400]
+                                    : Colors.grey[600],
                                 fontSize: 13,
                                 decoration: TextDecoration.underline,
                               ),
@@ -408,6 +626,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
+// Painter para borda tracejada (mantido igual)
 class DashedBorderPainter extends CustomPainter {
   final Color color;
   final double strokeWidth;

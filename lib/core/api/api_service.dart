@@ -3,6 +3,9 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uno/core/api/env_config.dart';
 
+// Forward declaration para evitar circular dependency
+typedef TokenExpiredCallback = Future<void> Function();
+
 class ApiService {
   // ✅ URL VEM DO .env - NÃO FICA VISÍVEL NO CÓDIGO!
   static String get _baseUrl => EnvConfig.baseUrl;
@@ -17,6 +20,14 @@ class ApiService {
 
   // Token em memória para acesso rápido
   String? _cachedToken;
+
+  // Callback para quando token expira
+  static TokenExpiredCallback? _onTokenExpired;
+
+  // Setter para o callback
+  static void setOnTokenExpired(TokenExpiredCallback callback) {
+    _onTokenExpired = callback;
+  }
 
   // Headers padrão
   Future<Map<String, String>> _getHeaders({bool requiresAuth = false}) async {
@@ -309,6 +320,88 @@ class ApiService {
     return _handleResponse(response);
   }
 
+  // ==================== PROFILE UPDATE ENDPOINTS ====================
+
+  /// Atualizar dados da pessoa (perfil)
+  Future<Map<String, dynamic>> updatePerson(
+    Map<String, dynamic> personData,
+  ) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final response = await _client.put(
+      Uri.parse('$_baseUrl/api/person/me'),
+      headers: headers,
+      body: jsonEncode(personData),
+    );
+
+    final result = _handleResponse(response);
+
+    // Atualizar dados do usuário em cache
+    if (result.containsKey('data')) {
+      final currentUser = await getUserData() ?? {};
+      final updatedUser = {...currentUser, 'person': result['data']};
+      await saveUserData(updatedUser);
+    }
+
+    return result;
+  }
+
+  /// Atualizar dados do usuário (email, etc)
+  Future<Map<String, dynamic>> updateUser(Map<String, dynamic> userData) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final response = await _client.put(
+      Uri.parse('$_baseUrl/api/user/me'),
+      headers: headers,
+      body: jsonEncode(userData),
+    );
+
+    final result = _handleResponse(response);
+
+    // Atualizar dados do usuário em cache
+    if (result.containsKey('data')) {
+      final currentUser = await getUserData() ?? {};
+      final updatedUser = {...currentUser, 'user': result['data']};
+      await saveUserData(updatedUser);
+    }
+
+    return result;
+  }
+
+  /// Atualizar avatar/foto de perfil
+  Future<Map<String, dynamic>> updateAvatar(String avatarUrl) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final response = await _client.put(
+      Uri.parse('$_baseUrl/api/person/me/avatar'),
+      headers: headers,
+      body: jsonEncode({'avatar': avatarUrl}),
+    );
+
+    return _handleResponse(response);
+  }
+
+  /// Alterar senha
+  Future<Map<String, dynamic>> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String newPasswordConfirmation,
+  }) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final response = await _client.put(
+      Uri.parse('$_baseUrl/api/user/me/password'),
+      headers: headers,
+      body: jsonEncode({
+        'current_password': currentPassword,
+        'password': newPassword,
+        'password_confirmation': newPasswordConfirmation,
+      }),
+    );
+
+    return _handleResponse(response);
+  }
+
   // ==================== UTILITÁRIOS ====================
 
   /// Guardar token após login
@@ -367,6 +460,13 @@ class ApiService {
       );
     } else if (response.statusCode == 404) {
       throw ApiException('Recurso não encontrado.', statusCode: 404);
+    } else if (response.statusCode == 419) {
+      // Chamar callback para notificar que o token expirou
+      _onTokenExpired?.call();
+      throw TokenExpiredException(
+        'Token expirado. Faça login novamente.',
+        statusCode: 419,
+      );
     } else if (response.statusCode == 422) {
       final body = jsonDecode(response.body);
       final errors = body['errors'] ?? {};
@@ -409,4 +509,12 @@ class ValidationException extends ApiException {
 
   @override
   String toString() => 'ValidationException: $message\nErrors: $errors';
+}
+
+class TokenExpiredException extends ApiException {
+  TokenExpiredException(String message, {int? statusCode})
+    : super(message, statusCode: statusCode);
+
+  @override
+  String toString() => 'TokenExpiredException: $message (Status: $statusCode)';
 }

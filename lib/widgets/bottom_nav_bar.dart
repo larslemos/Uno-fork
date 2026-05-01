@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:uno/core/api/auth_manager.dart';
 import 'package:uno/screens/home/home_page.dart';
 import 'package:uno/screens/home/mensagens_screen.dart';
 import 'package:uno/screens/home/perfil_screen.dart';
 import 'package:uno/screens/home/relatorios_screen.dart';
+import 'package:uno/screens/auth/login_screen.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class BottomNavBar extends StatefulWidget {
@@ -14,6 +16,7 @@ class BottomNavBar extends StatefulWidget {
 
 class _BottomNavBarState extends State<BottomNavBar> {
   int _selectedIndex = 0;
+  late AuthManager _authManager;
 
   final List<Widget> _screens = [
     const HomeScreen(),
@@ -28,6 +31,48 @@ class _BottomNavBarState extends State<BottomNavBar> {
     BottomNavItem(icon: Localfiles.msg, label: 'Mensagens'),
     BottomNavItem(icon: Localfiles.profile, label: 'Perfil'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _authManager = AuthManager();
+
+    // Registrar callback para quando o token expira
+    _authManager.setOnTokenExpired(_handleTokenExpired);
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+  }
+
+  // Tratar token expirado
+  void _handleTokenExpired() {
+    if (mounted) {
+      // Mostrar mensagem de alerta
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Sessão Expirada'),
+          content: const Text('Sua sessão expirou. Faça login novamente.'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop(); // Fechar dialog
+                // Redirecionar para login
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(builder: (context) => const LoginScreen()),
+                  (Route<dynamic> route) => false,
+                );
+              },
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

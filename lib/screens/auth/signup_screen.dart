@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:uno/core/api/api_service.dart';
 import 'package:uno/screens/auth/login_screen.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
+import 'package:uno/widgets/bottom_nav_bar.dart'; // ALTERADO: import do BottomNavBar
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -15,8 +17,11 @@ class _SignupScreenState extends State<SignupScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _telefoneController = TextEditingController();
   final TextEditingController _senhaController = TextEditingController();
+
   bool _obscurePassword = true;
   bool _aceitaTermos = false;
+  bool _isLoading = false;
+  String? _errorMessage;
 
   String? _nomeError;
   String? _emailError;
@@ -33,6 +38,9 @@ class _SignupScreenState extends State<SignupScreen> {
   bool _isEmailFocused = false;
   bool _isTelefoneFocused = false;
   bool _isSenhaFocused = false;
+
+  // Instância da API
+  final ApiService _apiService = ApiService();
 
   @override
   void initState() {
@@ -65,6 +73,10 @@ class _SignupScreenState extends State<SignupScreen> {
     _emailFocusNode.dispose();
     _telefoneFocusNode.dispose();
     _senhaFocusNode.dispose();
+    _nomeController.dispose();
+    _emailController.dispose();
+    _telefoneController.dispose();
+    _senhaController.dispose();
     super.dispose();
   }
 
@@ -72,14 +84,19 @@ class _SignupScreenState extends State<SignupScreen> {
     bool isValid = true;
 
     setState(() {
-      if (_nomeController.text.isEmpty) {
+      // Validação do Nome
+      if (_nomeController.text.trim().isEmpty) {
         _nomeError = 'Por favor, preencha o nome completo';
+        isValid = false;
+      } else if (_nomeController.text.trim().length < 3) {
+        _nomeError = 'Nome deve ter pelo menos 3 caracteres';
         isValid = false;
       } else {
         _nomeError = null;
       }
 
-      if (_emailController.text.isEmpty) {
+      // Validação do Email
+      if (_emailController.text.trim().isEmpty) {
         _emailError = 'Por favor, preencha o email';
         isValid = false;
       } else if (!_emailController.text.contains('@') ||
@@ -90,13 +107,18 @@ class _SignupScreenState extends State<SignupScreen> {
         _emailError = null;
       }
 
-      if (_telefoneController.text.isEmpty) {
+      // Validação do Telefone
+      if (_telefoneController.text.trim().isEmpty) {
         _telefoneError = 'Por favor, preencha o telefone';
+        isValid = false;
+      } else if (_telefoneController.text.length < 9) {
+        _telefoneError = 'Telefone deve ter pelo menos 9 dígitos';
         isValid = false;
       } else {
         _telefoneError = null;
       }
 
+      // Validação da Senha
       if (_senhaController.text.isEmpty) {
         _senhaError = 'Por favor, preencha a senha';
         isValid = false;
@@ -107,6 +129,7 @@ class _SignupScreenState extends State<SignupScreen> {
         _senhaError = null;
       }
 
+      // Validação dos Termos
       if (!_aceitaTermos) {
         _termosError = 'Você deve aceitar os termos e condições';
         isValid = false;
@@ -118,12 +141,98 @@ class _SignupScreenState extends State<SignupScreen> {
     return isValid;
   }
 
-  void _registrar() {
-    if (_validarCampos()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Registro realizado com sucesso!')),
-      );
+  // Método para registrar usuário
+  Future<void> _registrar() async {
+    if (!_validarCampos()) {
+      return;
     }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final response = await _apiService.registerGuardian(
+        fullName: _nomeController.text.trim(),
+        email: _emailController.text.trim(),
+        password: _senhaController.text,
+        phone: _telefoneController.text.trim(),
+      );
+
+      if (mounted) {
+        // Registro bem sucedido
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Conta criada com sucesso!'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
+
+        // ALTERADO: Navegar para BottomNavBar em vez de LoginScreen
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const BottomNavBar()),
+        );
+      }
+    } on ValidationException catch (e) {
+      // Erro de validação da API
+      setState(() {
+        _errorMessage = _formatValidationErrors(e.errors);
+        _isLoading = false;
+      });
+
+      // Mostrar erro como Snackbar também
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_errorMessage ?? 'Erro de validação'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } on ApiException catch (e) {
+      // Erro da API
+      setState(() {
+        _errorMessage = e.message;
+        _isLoading = false;
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: Colors.red),
+        );
+      }
+    } catch (e) {
+      // Erro desconhecido
+      setState(() {
+        _errorMessage = 'Erro inesperado. Tente novamente.';
+        _isLoading = false;
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Erro ao criar conta. Tente novamente.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  // Formatar mensagens de erro de validação
+  String _formatValidationErrors(Map<String, dynamic> errors) {
+    final messages = <String>[];
+    errors.forEach((field, fieldErrors) {
+      if (fieldErrors is List) {
+        messages.addAll(fieldErrors.cast<String>());
+      } else {
+        messages.add(fieldErrors.toString());
+      }
+    });
+    return messages.join('\n');
   }
 
   @override
@@ -193,6 +302,27 @@ class _SignupScreenState extends State<SignupScreen> {
 
                             const SizedBox(height: 24),
 
+                            // Mensagem de erro geral
+                            if (_errorMessage != null)
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                margin: const EdgeInsets.only(bottom: 16),
+                                decoration: BoxDecoration(
+                                  color: Colors.red.shade50,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: Colors.red.shade200,
+                                  ),
+                                ),
+                                child: Text(
+                                  _errorMessage!,
+                                  style: GoogleFonts.poppins(
+                                    color: Colors.red.shade700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+
                             // Campo Nome Completo
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -238,6 +368,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                         child: TextField(
                                           focusNode: _nomeFocusNode,
                                           controller: _nomeController,
+                                          enabled: !_isLoading,
                                           style: GoogleFonts.poppins(
                                             fontSize: 13,
                                           ),
@@ -324,6 +455,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                         child: TextField(
                                           focusNode: _emailFocusNode,
                                           controller: _emailController,
+                                          enabled: !_isLoading,
                                           keyboardType:
                                               TextInputType.emailAddress,
                                           style: GoogleFonts.poppins(
@@ -411,12 +543,13 @@ class _SignupScreenState extends State<SignupScreen> {
                                         child: TextField(
                                           focusNode: _telefoneFocusNode,
                                           controller: _telefoneController,
+                                          enabled: !_isLoading,
                                           keyboardType: TextInputType.phone,
                                           style: GoogleFonts.poppins(
                                             fontSize: 13,
                                           ),
                                           decoration: const InputDecoration(
-                                            hintText: '(00) 00000-0000',
+                                            hintText: '84 123 4567',
                                             hintStyle: TextStyle(
                                               color: Color(0xFFBDBDBD),
                                               fontSize: 12,
@@ -452,7 +585,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
                             const SizedBox(height: 12),
 
-                            // Campo Senha com Localfiles.eye para olho fechado
+                            // Campo Senha
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -497,6 +630,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                         child: TextField(
                                           focusNode: _senhaFocusNode,
                                           controller: _senhaController,
+                                          enabled: !_isLoading,
                                           obscureText: _obscurePassword,
                                           style: GoogleFonts.poppins(
                                             fontSize: 13,
@@ -572,16 +706,18 @@ class _SignupScreenState extends State<SignupScreen> {
 
                             const SizedBox(height: 20),
 
-                            // Checkbox funcional com borda tracejada
+                            // Checkbox dos Termos
                             GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _aceitaTermos = !_aceitaTermos;
-                                  if (_aceitaTermos) {
-                                    _termosError = null;
-                                  }
-                                });
-                              },
+                              onTap: _isLoading
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _aceitaTermos = !_aceitaTermos;
+                                        if (_aceitaTermos) {
+                                          _termosError = null;
+                                        }
+                                      });
+                                    },
                               child: Container(
                                 width: double.infinity,
                                 child: Stack(
@@ -594,14 +730,17 @@ class _SignupScreenState extends State<SignupScreen> {
                                         children: [
                                           Checkbox(
                                             value: _aceitaTermos,
-                                            onChanged: (bool? value) {
-                                              setState(() {
-                                                _aceitaTermos = value ?? false;
-                                                if (_aceitaTermos) {
-                                                  _termosError = null;
-                                                }
-                                              });
-                                            },
+                                            onChanged: _isLoading
+                                                ? null
+                                                : (bool? value) {
+                                                    setState(() {
+                                                      _aceitaTermos =
+                                                          value ?? false;
+                                                      if (_aceitaTermos) {
+                                                        _termosError = null;
+                                                      }
+                                                    });
+                                                  },
                                             activeColor: const Color(
                                               0xFF1A237E,
                                             ),
@@ -660,7 +799,7 @@ class _SignupScreenState extends State<SignupScreen> {
                               child: SizedBox(
                                 width: double.infinity,
                                 child: ElevatedButton(
-                                  onPressed: _registrar,
+                                  onPressed: _isLoading ? null : _registrar,
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: const Color.fromARGB(
                                       255,
@@ -677,24 +816,37 @@ class _SignupScreenState extends State<SignupScreen> {
                                     ),
                                     elevation: 2,
                                   ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        'Registrar',
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w800,
+                                  child: _isLoading
+                                      ? const SizedBox(
+                                          height: 20,
+                                          width: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            valueColor:
+                                                AlwaysStoppedAnimation<Color>(
+                                                  Colors.white,
+                                                ),
+                                          ),
+                                        )
+                                      : Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              'Registrar',
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            const Icon(
+                                              Icons.arrow_forward,
+                                              size: 16,
+                                              weight: 800,
+                                            ),
+                                          ],
                                         ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      const Icon(
-                                        Icons.arrow_forward,
-                                        size: 16,
-                                        weight: 800,
-                                      ),
-                                    ],
-                                  ),
                                 ),
                               ),
                             ),
@@ -705,7 +857,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                 ),
 
-                // Texto "Já tem conta?" no final
+                // Texto "Já tem conta?" - ALTERADO: vai para LoginScreen
                 Positioned(
                   top: 600,
                   bottom: 0,
@@ -713,18 +865,22 @@ class _SignupScreenState extends State<SignupScreen> {
                   right: 0,
                   child: Center(
                     child: GestureDetector(
-                      onTap: () {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const LoginScreen(),
-                          ),
-                        );
-                      },
+                      onTap: _isLoading
+                          ? null
+                          : () {
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const LoginScreen(),
+                                ),
+                              );
+                            },
                       child: Text(
                         'Já tem conta? Entrar',
                         style: GoogleFonts.poppins(
-                          color: Colors.grey[600],
+                          color: _isLoading
+                              ? Colors.grey[400]
+                              : Colors.grey[600],
                           fontSize: 15,
                           decoration: TextDecoration.underline,
                         ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart'; // ADICIONADO
 import 'package:uno/screens/auth/onboarding/init.dart';
 import 'package:uno/screens/auth/onboarding/onboarding.dart';
 import 'package:uno/screens/auth/signup_screen.dart';
@@ -8,7 +9,10 @@ import 'package:uno/screens/triagem/parabens_screen.dart';
 import 'package:uno/screens/triagem/triagem_screen.dart';
 import 'package:uno/widgets/bottom_nav_bar.dart';
 
-void main() {
+void main() async {
+  // ADICIONADO 'async'
+  WidgetsFlutterBinding.ensureInitialized(); // ADICIONADO
+  await dotenv.load(); // ADICIONADO - Carrega o arquivo .env
   runApp(const MyApp());
 }
 
