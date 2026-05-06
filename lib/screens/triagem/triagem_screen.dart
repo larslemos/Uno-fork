@@ -1,15 +1,16 @@
+// lib/screens/triagem/triagem_screen.dart
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/models/triagem_respostas.dart';
-import 'package:uno/screens/triagem/secao_perguntas_screen.dart';
 import 'dart:math' as math;
 import 'package:uno/widgets/utilis/localfiles.dart';
 import 'package:uno/models/triagem_models.dart';
 import 'package:uno/services/triagem_service.dart';
+import 'secao_perguntas_screen.dart';
 
 class TriagemScreen extends StatefulWidget {
   final String educandoNome;
-  final String educandoId; // ADICIONADO - necessário para salvar respostas
+  final String educandoId;
 
   const TriagemScreen({
     super.key,
@@ -26,8 +27,8 @@ class _TriagemScreenState extends State<TriagemScreen> {
 
   late List<TriagemCategoria> _categorias;
   bool _isLoading = true;
+  bool _isSyncing = false;
 
-  // Mapeamento entre nome da categoria e código da secção no JSON
   final Map<String, String> _categoriaToSecaoCodigo = {
     'Histórico Escolar': 'I',
     'Visão': 'II',
@@ -46,111 +47,120 @@ class _TriagemScreenState extends State<TriagemScreen> {
   }
 
   Future<void> _carregarDados() async {
-    // Carregar perguntas do JSON
-    await _triagemService.carregarPerguntas();
-
-    // Carregar respostas salvas para este educando
-    await _triagemService.carregarRespostasSalvas(widget.educandoId);
-
-    // Obter estatísticas atualizadas
-    final stats = _triagemService.getEstatisticas(widget.educandoId);
-    final porSecao = stats['porSecao'] as Map<String, dynamic>;
-
-    // Criar categorias com dados reais
-    _categorias = [
-      TriagemCategoria(
-        nome: 'Histórico Escolar',
-        icone: Localfiles.his,
-        status: _getStatusFromSecao(
-          porSecao['Histórico Escolar']?['status'] ?? 'naoIniciado',
-        ),
-        questoesRespondidas: porSecao['Histórico Escolar']?['respondidas'] ?? 0,
-        totalQuestoes: porSecao['Histórico Escolar']?['total'] ?? 10,
-        ultimaAtualizacao: _getUltimaAtualizacao('Histórico Escolar'),
-      ),
-      TriagemCategoria(
-        nome: 'Visão',
-        icone: Localfiles.eye2,
-        status: _getStatusFromSecao(
-          porSecao['Visão']?['status'] ?? 'naoIniciado',
-        ),
-        questoesRespondidas: porSecao['Visão']?['respondidas'] ?? 0,
-        totalQuestoes: porSecao['Visão']?['total'] ?? 10,
-        ultimaAtualizacao: _getUltimaAtualizacao('Visão'),
-      ),
-      TriagemCategoria(
-        nome: 'Audição',
-        icone: Localfiles.ear,
-        status: _getStatusFromSecao(
-          porSecao['Audição']?['status'] ?? 'naoIniciado',
-        ),
-        questoesRespondidas: porSecao['Audição']?['respondidas'] ?? 0,
-        totalQuestoes: porSecao['Audição']?['total'] ?? 10,
-        ultimaAtualizacao: _getUltimaAtualizacao('Audição'),
-      ),
-      TriagemCategoria(
-        nome: 'Comunicação e Linguagem',
-        icone: Localfiles.com,
-        status: _getStatusFromSecao(
-          porSecao['Comunicação e Linguagem']?['status'] ?? 'naoIniciado',
-        ),
-        questoesRespondidas:
-            porSecao['Comunicação e Linguagem']?['respondidas'] ?? 0,
-        totalQuestoes: porSecao['Comunicação e Linguagem']?['total'] ?? 10,
-        ultimaAtualizacao: _getUltimaAtualizacao('Comunicação e Linguagem'),
-      ),
-      TriagemCategoria(
-        nome: 'Avaliação Cognitiva e Funcional',
-        icone: Localfiles.av,
-        status: _getStatusFromSecao(
-          porSecao['Avaliação Cognitiva e Funcional']?['status'] ??
-              'naoIniciado',
-        ),
-        questoesRespondidas:
-            porSecao['Avaliação Cognitiva e Funcional']?['respondidas'] ?? 0,
-        totalQuestoes:
-            porSecao['Avaliação Cognitiva e Funcional']?['total'] ?? 10,
-        ultimaAtualizacao: _getUltimaAtualizacao(
-          'Avaliação Cognitiva e Funcional',
-        ),
-      ),
-      TriagemCategoria(
-        nome: 'Mobilidade e Motricidade',
-        icone: Localfiles.mob,
-        status: _getStatusFromSecao(
-          porSecao['Mobilidade e Motricidade']?['status'] ?? 'naoIniciado',
-        ),
-        questoesRespondidas:
-            porSecao['Mobilidade e Motricidade']?['respondidas'] ?? 0,
-        totalQuestoes: porSecao['Mobilidade e Motricidade']?['total'] ?? 10,
-        ultimaAtualizacao: _getUltimaAtualizacao('Mobilidade e Motricidade'),
-      ),
-      TriagemCategoria(
-        nome: 'Autonomia Funcional',
-        icone: Localfiles.auto,
-        status: _getStatusFromSecao(
-          porSecao['Autonomia Funcional']?['status'] ?? 'naoIniciado',
-        ),
-        questoesRespondidas:
-            porSecao['Autonomia Funcional']?['respondidas'] ?? 0,
-        totalQuestoes: porSecao['Autonomia Funcional']?['total'] ?? 10,
-        ultimaAtualizacao: _getUltimaAtualizacao('Autonomia Funcional'),
-      ),
-      TriagemCategoria(
-        nome: 'Saúde Mental',
-        icone: Localfiles.sm,
-        status: _getStatusFromSecao(
-          porSecao['Saúde Mental']?['status'] ?? 'naoIniciado',
-        ),
-        questoesRespondidas: porSecao['Saúde Mental']?['respondidas'] ?? 0,
-        totalQuestoes: porSecao['Saúde Mental']?['total'] ?? 10,
-        ultimaAtualizacao: _getUltimaAtualizacao('Saúde Mental'),
-      ),
-    ];
-
     setState(() {
-      _isLoading = false;
+      _isLoading = true;
     });
+
+    try {
+      await _triagemService.carregarPerguntas();
+      await _triagemService.carregarRespostasSalvas(widget.educandoId);
+
+      // Tentar sincronizar com backend
+      await _triagemService.sincronizarBackend();
+
+      final stats = _triagemService.getEstatisticas(widget.educandoId);
+      final porSecao = stats['porSecao'] as Map<String, dynamic>;
+
+      _categorias = [
+        TriagemCategoria(
+          nome: 'Histórico Escolar',
+          icone: Localfiles.his,
+          status: _getStatusFromSecao(
+            porSecao['Histórico Escolar']?['status'] ?? 'naoIniciado',
+          ),
+          questoesRespondidas:
+              porSecao['Histórico Escolar']?['respondidas'] ?? 0,
+          totalQuestoes: porSecao['Histórico Escolar']?['total'] ?? 5,
+          ultimaAtualizacao: _getUltimaAtualizacao('Histórico Escolar'),
+        ),
+        TriagemCategoria(
+          nome: 'Visão',
+          icone: Localfiles.eye2,
+          status: _getStatusFromSecao(
+            porSecao['Visão']?['status'] ?? 'naoIniciado',
+          ),
+          questoesRespondidas: porSecao['Visão']?['respondidas'] ?? 0,
+          totalQuestoes: porSecao['Visão']?['total'] ?? 5,
+          ultimaAtualizacao: _getUltimaAtualizacao('Visão'),
+        ),
+        TriagemCategoria(
+          nome: 'Audição',
+          icone: Localfiles.ear,
+          status: _getStatusFromSecao(
+            porSecao['Audição']?['status'] ?? 'naoIniciado',
+          ),
+          questoesRespondidas: porSecao['Audição']?['respondidas'] ?? 0,
+          totalQuestoes: porSecao['Audição']?['total'] ?? 4,
+          ultimaAtualizacao: _getUltimaAtualizacao('Audição'),
+        ),
+        TriagemCategoria(
+          nome: 'Comunicação e Linguagem',
+          icone: Localfiles.com,
+          status: _getStatusFromSecao(
+            porSecao['Comunicação e Linguagem']?['status'] ?? 'naoIniciado',
+          ),
+          questoesRespondidas:
+              porSecao['Comunicação e Linguagem']?['respondidas'] ?? 0,
+          totalQuestoes: porSecao['Comunicação e Linguagem']?['total'] ?? 7,
+          ultimaAtualizacao: _getUltimaAtualizacao('Comunicação e Linguagem'),
+        ),
+        TriagemCategoria(
+          nome: 'Avaliação Cognitiva e Funcional',
+          icone: Localfiles.av,
+          status: _getStatusFromSecao(
+            porSecao['Avaliação Cognitiva e Funcional']?['status'] ??
+                'naoIniciado',
+          ),
+          questoesRespondidas:
+              porSecao['Avaliação Cognitiva e Funcional']?['respondidas'] ?? 0,
+          totalQuestoes:
+              porSecao['Avaliação Cognitiva e Funcional']?['total'] ?? 6,
+          ultimaAtualizacao: _getUltimaAtualizacao(
+            'Avaliação Cognitiva e Funcional',
+          ),
+        ),
+        TriagemCategoria(
+          nome: 'Mobilidade e Motricidade',
+          icone: Localfiles.mob,
+          status: _getStatusFromSecao(
+            porSecao['Mobilidade e Motricidade']?['status'] ?? 'naoIniciado',
+          ),
+          questoesRespondidas:
+              porSecao['Mobilidade e Motricidade']?['respondidas'] ?? 0,
+          totalQuestoes: porSecao['Mobilidade e Motricidade']?['total'] ?? 5,
+          ultimaAtualizacao: _getUltimaAtualizacao('Mobilidade e Motricidade'),
+        ),
+        TriagemCategoria(
+          nome: 'Autonomia Funcional',
+          icone: Localfiles.auto,
+          status: _getStatusFromSecao(
+            porSecao['Autonomia Funcional']?['status'] ?? 'naoIniciado',
+          ),
+          questoesRespondidas:
+              porSecao['Autonomia Funcional']?['respondidas'] ?? 0,
+          totalQuestoes: porSecao['Autonomia Funcional']?['total'] ?? 6,
+          ultimaAtualizacao: _getUltimaAtualizacao('Autonomia Funcional'),
+        ),
+        TriagemCategoria(
+          nome: 'Saúde Mental',
+          icone: Localfiles.sm,
+          status: _getStatusFromSecao(
+            porSecao['Saúde Mental']?['status'] ?? 'naoIniciado',
+          ),
+          questoesRespondidas: porSecao['Saúde Mental']?['respondidas'] ?? 0,
+          totalQuestoes: porSecao['Saúde Mental']?['total'] ?? 10,
+          ultimaAtualizacao: _getUltimaAtualizacao('Saúde Mental'),
+        ),
+      ];
+    } catch (e) {
+      debugPrint('Erro ao carregar dados: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   CategoriaStatus _getStatusFromSecao(String status) {
@@ -165,9 +175,73 @@ class _TriagemScreenState extends State<TriagemScreen> {
   }
 
   String _getUltimaAtualizacao(String secaoNome) {
-    // Aqui você pode buscar a data real da última atualização
-    // Por enquanto, retorna um texto padrão
-    return 'há 2 dias';
+    final ultimaData = _triagemService.getUltimaAtualizacaoSecao(
+      widget.educandoId,
+      secaoNome,
+    );
+
+    if (ultimaData == null) return 'nunca';
+
+    final now = DateTime.now();
+    final difference = now.difference(ultimaData);
+
+    if (difference.inDays > 0) {
+      return 'há ${difference.inDays} dia(s)';
+    } else if (difference.inHours > 0) {
+      return 'há ${difference.inHours} hora(s)';
+    } else if (difference.inMinutes > 0) {
+      return 'há ${difference.inMinutes} minuto(s)';
+    } else {
+      return 'agora mesmo';
+    }
+  }
+
+  Future<void> _sincronizarManual() async {
+    setState(() {
+      _isSyncing = true;
+    });
+
+    try {
+      await _triagemService.sincronizarBackend();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Dados sincronizados com sucesso!'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
+        await _carregarDados();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Erro ao sincronizar: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSyncing = false;
+        });
+      }
+    }
+  }
+
+  void _visualizarRespostas() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => VisualizarRespostasScreen(
+          educandoNome: widget.educandoNome,
+          educandoId: widget.educandoId,
+        ),
+      ),
+    ).then((_) => _carregarDados());
   }
 
   @override
@@ -182,59 +256,68 @@ class _TriagemScreenState extends State<TriagemScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
-          // Botão para visualizar respostas
           IconButton(
             icon: const Icon(
               Icons.visibility_outlined,
               color: Color(0xFF1F294E),
             ),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => VisualizarRespostasScreen(
-                    educandoNome: widget.educandoNome,
-                    educandoId: widget.educandoId,
-                  ),
-                ),
-              ).then((_) => _carregarDados()); // Recarregar ao voltar
-            },
+            onPressed: _visualizarRespostas,
+          ),
+          IconButton(
+            icon: _isSyncing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        Color(0xFF1F294E),
+                      ),
+                    ),
+                  )
+                : const Icon(Icons.sync, color: Color(0xFF1F294E)),
+            onPressed: _isSyncing ? null : _sincronizarManual,
           ),
         ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Triagem do ${widget.educandoNome}',
-                            style: GoogleFonts.poppins(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF1F294E),
+          : RefreshIndicator(
+              onRefresh: _carregarDados,
+              color: const Color(0xFF1F294E),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Triagem do ${widget.educandoNome}',
+                              style: GoogleFonts.poppins(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF1F294E),
+                              ),
                             ),
                           ),
-                        ),
-                        _buildAddButton(),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    ListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: _categorias.length,
-                      itemBuilder: (context, index) =>
-                          _buildCategoriaCard(_categorias[index]),
-                    ),
-                  ],
+                          _buildAddButton(),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      ListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: _categorias.length,
+                        itemBuilder: (context, index) =>
+                            _buildCategoriaCard(_categorias[index]),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -243,9 +326,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
 
   Widget _buildAddButton() {
     return GestureDetector(
-      onTap: () {
-        _novaTriagem();
-      },
+      onTap: _novaTriagem,
       child: Container(
         width: 45,
         height: 45,
@@ -260,9 +341,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
 
   Widget _buildCategoriaCard(TriagemCategoria categoria) {
     return GestureDetector(
-      onTap: () {
-        _navegarParaSecao(categoria.nome);
-      },
+      onTap: () => _navegarParaSecao(categoria.nome),
       child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         padding: const EdgeInsets.all(16),
@@ -307,7 +386,9 @@ class _TriagemScreenState extends State<TriagemScreen> {
   }
 
   Widget _buildWavyProgressBar(TriagemCategoria categoria) {
-    double progress = categoria.questoesRespondidas / categoria.totalQuestoes;
+    double progress = categoria.totalQuestoes > 0
+        ? categoria.questoesRespondidas / categoria.totalQuestoes
+        : 0;
     int flexProgress = (progress * 100).toInt();
     int flexRemaining = 100 - flexProgress;
 
@@ -376,7 +457,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
               style: GoogleFonts.poppins(
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
-                color: Colors.black, // Texto preto
+                color: Colors.black,
               ),
             ),
           ],
@@ -417,12 +498,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
       final secao = _triagemService.buscarSecaoPorCodigo(secaoCodigo);
       if (secao != null) {
         final imagemSecao = _getImagemSecao(categoriaNome);
-
-        // VERIFICAR SE É A ÚLTIMA SECÇÃO (Saúde Mental)
         final isLastSecao = categoriaNome == 'Saúde Mental';
-
-        print('🔍 Navegando para: $categoriaNome');
-        print('🔍 É a última secção? $isLastSecao');
 
         Navigator.push(
           context,
@@ -433,7 +509,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
               secao: secao,
               onProgressAtualizado: () => _carregarDados(),
               imagemSecao: imagemSecao,
-              isLastSecao: isLastSecao, // ← ADICIONAR ESTE PARÂMETRO
+              isLastSecao: isLastSecao,
             ),
           ),
         );
@@ -483,13 +559,15 @@ class _TriagemScreenState extends State<TriagemScreen> {
             child: Text('Cancelar', style: GoogleFonts.poppins()),
           ),
           TextButton(
-            onPressed: () {
-              _triagemService.resetarRespostasEducando(widget.educandoId);
-              _carregarDados();
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Nova triagem iniciada!')),
-              );
+            onPressed: () async {
+              await _triagemService.resetarRespostasEducando(widget.educandoId);
+              await _carregarDados();
+              if (mounted) {
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Nova triagem iniciada!')),
+                );
+              }
             },
             child: Text(
               'Reiniciar',
@@ -502,7 +580,6 @@ class _TriagemScreenState extends State<TriagemScreen> {
   }
 }
 
-// Mantenha o SquigglePainter como está
 class SquigglePainter extends CustomPainter {
   final Color color;
   final bool isWavy;

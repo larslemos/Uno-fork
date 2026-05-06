@@ -16,4 +16,12 @@ class EnvConfig {
     }
     return int.tryParse(timeoutStr) ?? 30;
   }
+
+  static String get mobileApiKey {
+    final key = dotenv.env['MOBILE_API_KEY'];
+    if (key == null || key.isEmpty) {
+      throw Exception('MOBILE_API_KEY não configurada no arquivo .env');
+    }
+    return key;
+  }
 }

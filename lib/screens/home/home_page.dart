@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:uno/core/api/api_service.dart';
 import 'package:uno/screens/home/register.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
-
-// Importe o modelo se estiver em arquivo separado
-// import 'package:uno/models/educando_data.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -14,11 +12,182 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final List<EducandoData> _educandos = [];
+  List<EducandoData> _educandos = [];
+  bool _isLoading = true;
+  bool _isRefreshing = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarEducandos();
+  }
+
+  Future<void> _carregarEducandos() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final apiService = ApiService();
+      final response = await apiService.getMyChildren();
+
+      if (response.containsKey('data')) {
+        final List<dynamic> childrenData = response['data'];
+        final List<EducandoData> educandos = [];
+
+        for (var child in childrenData) {
+          // Extrair dados da criança conforme estrutura da API
+          final person = child['person'] ?? {};
+          final triages = child['triages'] ?? [];
+
+          // Determinar status baseado nas triagens
+          String status = 'Registado';
+          Color statusColor = Colors.green;
+
+          if (triages.isNotEmpty) {
+            // Verificar se tem triagem completa
+            final hasCompleteTriage = triages.any(
+              (t) => t['is_complete'] == true,
+            );
+            if (hasCompleteTriage) {
+              status = 'Avaliado';
+              statusColor = Colors.blue;
+            } else {
+              status = 'Triagem Pendente';
+              statusColor = Colors.orange;
+            }
+          }
+
+          educandos.add(
+            EducandoData(
+              id: child['id'] ?? '',
+              nome: person['full_name'] ?? 'Sem nome',
+              status: status,
+              statusColor: statusColor,
+              ultimaAtualizacao: _formatarDataAtualizacao(child['updated_at']),
+              dataNascimento: person['date_of_birth'],
+              genero: person['gender'],
+              escola: child['entity']?['name'],
+              classe: child['grade']?['name'],
+            ),
+          );
+        }
+
+        setState(() {
+          _educandos = educandos;
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _educandos = [];
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _errorMessage = _getErrorMessage(e);
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _refreshEducandos() async {
+    setState(() {
+      _isRefreshing = true;
+    });
+
+    try {
+      final apiService = ApiService();
+      final response = await apiService.getMyChildren();
+
+      if (response.containsKey('data')) {
+        final List<dynamic> childrenData = response['data'];
+        final List<EducandoData> educandos = [];
+
+        for (var child in childrenData) {
+          final person = child['person'] ?? {};
+          final triages = child['triages'] ?? [];
+
+          String status = 'Registado';
+          Color statusColor = Colors.green;
+
+          if (triages.isNotEmpty) {
+            final hasCompleteTriage = triages.any(
+              (t) => t['is_complete'] == true,
+            );
+            if (hasCompleteTriage) {
+              status = 'Avaliado';
+              statusColor = Colors.blue;
+            } else {
+              status = 'Triagem Pendente';
+              statusColor = Colors.orange;
+            }
+          }
+
+          educandos.add(
+            EducandoData(
+              id: child['id'] ?? '',
+              nome: person['full_name'] ?? 'Sem nome',
+              status: status,
+              statusColor: statusColor,
+              ultimaAtualizacao: _formatarDataAtualizacao(child['updated_at']),
+              dataNascimento: person['date_of_birth'],
+              genero: person['gender'],
+              escola: child['entity']?['name'],
+              classe: child['grade']?['name'],
+            ),
+          );
+        }
+
+        setState(() {
+          _educandos = educandos;
+          _isRefreshing = false;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _isRefreshing = false;
+        _errorMessage = _getErrorMessage(e);
+      });
+    }
+  }
+
+  String _formatarDataAtualizacao(String? dateTimeString) {
+    if (dateTimeString == null) return 'agora mesmo';
+
+    try {
+      final dateTime = DateTime.parse(dateTimeString);
+      final now = DateTime.now();
+      final difference = now.difference(dateTime);
+
+      if (difference.inDays > 0) {
+        return '${difference.inDays} dia(s) atrás';
+      } else if (difference.inHours > 0) {
+        return '${difference.inHours} hora(s) atrás';
+      } else if (difference.inMinutes > 0) {
+        return '${difference.inMinutes} minuto(s) atrás';
+      } else {
+        return 'agora mesmo';
+      }
+    } catch (e) {
+      return 'agora mesmo';
+    }
+  }
+
+  String _getErrorMessage(dynamic error) {
+    if (error is ApiException) {
+      return error.message;
+    } else if (error is TokenExpiredException) {
+      return 'Sessão expirada. Faça login novamente.';
+    }
+    return 'Erro ao carregar educandos. Tente novamente.';
+  }
 
   void _adicionarEducando(EducandoData novoEducando) {
     setState(() {
-      _educandos.add(novoEducando);
+      _educandos.insert(0, novoEducando);
     });
   }
 
@@ -75,24 +244,76 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              Expanded(
-                child: _educandos.isEmpty
-                    ? _buildEmptyState()
-                    : ListView(
-                        physics: const BouncingScrollPhysics(),
-                        children: [
-                          ..._educandos
-                              .map((educando) => _buildEducandoCard(educando))
-                              .toList(),
-                          const SizedBox(height: 8),
-                          _buildAddButton(),
-                          const SizedBox(height: 40),
-                        ],
-                      ),
-              ),
+              Expanded(child: _buildBody()),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF1F294E)),
+      );
+    }
+
+    if (_errorMessage != null) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline, size: 60, color: Colors.red[300]),
+            const SizedBox(height: 16),
+            Text(
+              _errorMessage!,
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                color: Colors.grey[600],
+                fontWeight: FontWeight.w500,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _carregarEducandos,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1F294E),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                'Tentar novamente',
+                style: GoogleFonts.poppins(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_educandos.isEmpty) {
+      return _buildEmptyState();
+    }
+
+    return RefreshIndicator(
+      onRefresh: _refreshEducandos,
+      color: const Color(0xFF1F294E),
+      child: ListView(
+        physics: const BouncingScrollPhysics(),
+        children: [
+          ..._educandos
+              .map((educando) => _buildEducandoCard(educando))
+              .toList(),
+          const SizedBox(height: 8),
+          _buildAddButton(),
+          const SizedBox(height: 40),
+        ],
       ),
     );
   }
@@ -129,85 +350,120 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildEducandoCard(EducandoData educando) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: const Color.fromARGB(100, 255, 244, 220),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: const Color.fromARGB(222, 182, 181, 181),
-          width: 1,
+    return GestureDetector(
+      onTap: () {
+        // Navegar para detalhes do educando
+        _navegarParaDetalhes(educando);
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        decoration: BoxDecoration(
+          color: const Color.fromARGB(100, 255, 244, 220),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: const Color.fromARGB(222, 182, 181, 181),
+            width: 1,
+          ),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(30),
-                  child: Image.asset(
-                    Localfiles.perfil,
-                    width: 30,
-                    height: 30,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(30),
+                    child: Image.asset(
+                      Localfiles.perfil,
                       width: 30,
                       height: 30,
-                      color: Colors.grey[300],
-                      child: const Icon(Icons.person, size: 20),
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: Colors.grey[300],
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.person, size: 20),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    educando.nome,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          educando.nome,
+                          style: GoogleFonts.poppins(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF1F294E),
+                          ),
+                        ),
+                        if (educando.escola != null)
+                          Text(
+                            educando.escola!,
+                            style: GoogleFonts.poppins(
+                              fontSize: 11,
+                              color: Colors.grey[600],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: educando.statusColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    educando.status,
                     style: GoogleFonts.poppins(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1F294E),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.grey[700],
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: educando.statusColor,
-                    shape: BoxShape.circle,
+                  const Spacer(),
+                  Text(
+                    'Última atualização: ${educando.ultimaAtualizacao}',
+                    style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      color: Colors.grey[500],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  educando.status,
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.grey[700],
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  'Última atualização: ${educando.ultimaAtualizacao}',
-                  style: GoogleFonts.poppins(
-                    fontSize: 11,
-                    color: Colors.grey[500],
-                  ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  void _navegarParaDetalhes(EducandoData educando) {
+    // TODO: Navegar para tela de detalhes do educando
+    // Navigator.push(
+    //   context,
+    //   MaterialPageRoute(
+    //     builder: (context) => ChildDetailsScreen(childId: educando.id),
+    //   ),
+    // );
+    print('Clicou em: ${educando.nome} (ID: ${educando.id})');
   }
 
   Widget _buildAddButton() {
@@ -282,9 +538,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// REMOVA esta classe daqui se ela já existe no register.dart
-// class EducandoData { ... }
-
 class DashedBorderPainter extends CustomPainter {
   final Color color;
   final double strokeWidth;
@@ -328,4 +581,29 @@ class DashedBorderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+// Modelo de Dados (deve estar em um arquivo separado)
+class EducandoData {
+  final String id;
+  final String nome;
+  final String status;
+  final Color statusColor;
+  final String ultimaAtualizacao;
+  final String? dataNascimento;
+  final String? genero;
+  final String? escola;
+  final String? classe;
+
+  EducandoData({
+    required this.id,
+    required this.nome,
+    required this.status,
+    required this.statusColor,
+    required this.ultimaAtualizacao,
+    this.dataNascimento,
+    this.genero,
+    this.escola,
+    this.classe,
+  });
 }

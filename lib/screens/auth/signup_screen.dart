@@ -3,7 +3,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/core/api/api_service.dart';
 import 'package:uno/screens/auth/login_screen.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
-import 'package:uno/widgets/bottom_nav_bar.dart'; // ALTERADO: import do BottomNavBar
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -141,6 +140,73 @@ class _SignupScreenState extends State<SignupScreen> {
     return isValid;
   }
 
+  // Mostrar dialog de email não verificado (após registro)
+  void _showEmailVerificationDialog(String email) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.email_outlined, color: Colors.orange[700], size: 28),
+            const SizedBox(width: 12),
+            const Text(
+              'Verifique seu email',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Enviamos um link de verificação para:',
+              style: TextStyle(color: Colors.grey[600]),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.grey[100],
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                email,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              '📧 Clique no link recebido por email para ativar sua conta.\n\n'
+              'Após verificar, faça login no app.',
+              style: TextStyle(fontSize: 13),
+            ),
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              // Voltar para tela de login
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(builder: (context) => const LoginScreen()),
+              );
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1F294E),
+            ),
+            child: const Text('Ir para o Login'),
+          ),
+        ],
+      ),
+    );
+  }
+
   // Método para registrar usuário
   Future<void> _registrar() async {
     if (!_validarCampos()) {
@@ -160,21 +226,15 @@ class _SignupScreenState extends State<SignupScreen> {
         phone: _telefoneController.text.trim(),
       );
 
-      if (mounted) {
-        // Registro bem sucedido
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Conta criada com sucesso!'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 2),
-          ),
-        );
+      debugPrint('📦 SignupScreen: Resposta do registro: $response');
 
-        // ALTERADO: Navegar para BottomNavBar em vez de LoginScreen
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const BottomNavBar()),
-        );
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+
+        // Mostrar dialog de verificação de email
+        _showEmailVerificationDialog(_emailController.text.trim());
       }
     } on ValidationException catch (e) {
       // Erro de validação da API
@@ -183,7 +243,6 @@ class _SignupScreenState extends State<SignupScreen> {
         _isLoading = false;
       });
 
-      // Mostrar erro como Snackbar também
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -857,7 +916,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                 ),
 
-                // Texto "Já tem conta?" - ALTERADO: vai para LoginScreen
+                // Texto "Já tem conta?" - vai para LoginScreen
                 Positioned(
                   top: 600,
                   bottom: 0,

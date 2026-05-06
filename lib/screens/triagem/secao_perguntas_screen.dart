@@ -1,9 +1,10 @@
+// lib/screens/triagem/secao_perguntas_screen.dart
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'dart:math' as math;
 import '../../models/triagem_models.dart';
 import '../../services/triagem_service.dart';
-import 'parabens_screen.dart'; // ← Adicionar este import
+import 'parabens_screen.dart';
 
 class SecaoPerguntasScreen extends StatefulWidget {
   final String educandoId;
@@ -11,7 +12,7 @@ class SecaoPerguntasScreen extends StatefulWidget {
   final SecaoTriagem secao;
   final VoidCallback onProgressAtualizado;
   final String imagemSecao;
-  final bool isLastSecao; // ← NOVO: indica se é a última secção
+  final bool isLastSecao;
 
   const SecaoPerguntasScreen({
     super.key,
@@ -20,7 +21,7 @@ class SecaoPerguntasScreen extends StatefulWidget {
     required this.secao,
     required this.onProgressAtualizado,
     required this.imagemSecao,
-    this.isLastSecao = false, // ← NOVO
+    this.isLastSecao = false,
   });
 
   @override
@@ -33,6 +34,7 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
   Map<String, String?> _respostas = {};
   int _currentIndex = 0;
   bool _isLoading = false;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -48,6 +50,10 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
       }
     }
 
+    _atualizarPerguntasVisiveis();
+  }
+
+  void _atualizarPerguntasVisiveis() {
     _perguntasVisiveis = widget.secao.perguntas
         .where((p) => _triagemService.isPerguntaVisivel(p, _respostas))
         .toList();
@@ -61,8 +67,10 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
     setState(() {
       pergunta.setResposta(valor, respostaAbertaValor: respostaAberta);
       _respostas[pergunta.codigo] = valor;
+      _atualizarPerguntasVisiveis();
     });
 
+    // Salvar localmente e enviar para backend
     await _triagemService.salvarResposta(
       widget.educandoId,
       pergunta.codigo,
@@ -93,16 +101,27 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
     }
   }
 
-  void _finalizarSecao() async {
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 500));
-    setState(() => _isLoading = false);
+  Future<void> _finalizarSecao() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
-    widget.onProgressAtualizado();
+    try {
+      // Enviar todas as respostas da secção para o backend
+      await _enviarSecaoParaBackend();
 
-    if (mounted) {
-      // Verificar se é a última secção
+      // Atualizar progresso na tela anterior
+      widget.onProgressAtualizado();
+
+      if (!mounted) return;
+
       if (widget.isLastSecao) {
+        // Finalizar triagem completa no backend
+        await _finalizarTriagemCompleta();
+
+        if (!mounted) return;
+
         // Navegar para a tela de parabéns
         Navigator.pushReplacement(
           context,
@@ -111,14 +130,13 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
               educandoNome: widget.educandoNome,
               educandoId: widget.educandoId,
               onVoltar: () {
-                // Callback quando voltar da tela de parabéns
                 Navigator.popUntil(context, (route) => route.isFirst);
               },
             ),
           ),
         );
       } else {
-        // Apenas mostrar snackbar e voltar
+        // Mostrar snackbar e voltar
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -126,11 +144,106 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
               style: GoogleFonts.poppins(color: Colors.white),
             ),
             backgroundColor: Colors.green,
+            duration: const Duration(seconds: 2),
           ),
         );
-        Navigator.pop(context);
+
+        if (mounted) {
+          Navigator.pop(context);
+        }
+      }
+    } catch (e) {
+      setState(() {
+        _errorMessage = e.toString();
+        _isLoading = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Erro ao salvar: ${e.toString()}',
+            style: GoogleFonts.poppins(color: Colors.white),
+          ),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
+  Future<void> _enviarSecaoParaBackend() async {
+    // Coletar todas as respostas da secção atual
+    final payload = <String, dynamic>{};
+
+    for (var pergunta in widget.secao.perguntas) {
+      if (pergunta.temResposta) {
+        final valor = pergunta.respostaAberta ?? pergunta.respostaSelecionada;
+        if (valor != null && valor.isNotEmpty) {
+          payload[pergunta.codigo] = valor;
+        }
       }
     }
+
+    if (payload.isEmpty) return;
+
+    // Enviar conforme o tipo de secção
+    switch (widget.secao.codigo) {
+      case 'I': // Histórico Escolar
+        await _triagemService.enviarSecaoCompleta(
+          widget.educandoId,
+          widget.secao.codigo,
+        );
+        break;
+      case 'II': // Visão
+        await _triagemService.enviarSecaoCompleta(
+          widget.educandoId,
+          widget.secao.codigo,
+        );
+        break;
+      case 'III': // Audição
+        await _triagemService.enviarSecaoCompleta(
+          widget.educandoId,
+          widget.secao.codigo,
+        );
+        break;
+      case 'IV': // Mobilidade
+        await _triagemService.enviarSecaoCompleta(
+          widget.educandoId,
+          widget.secao.codigo,
+        );
+        break;
+      case 'V': // Cognição
+        await _triagemService.enviarSecaoCompleta(
+          widget.educandoId,
+          widget.secao.codigo,
+        );
+        break;
+      case 'VI': // Comunicação
+        await _triagemService.enviarSecaoCompleta(
+          widget.educandoId,
+          widget.secao.codigo,
+        );
+        break;
+      case 'VII': // Autonomia
+        await _triagemService.enviarSecaoCompleta(
+          widget.educandoId,
+          widget.secao.codigo,
+        );
+        break;
+      case 'VIII': // Saúde Mental
+        await _triagemService.enviarSecaoCompleta(
+          widget.educandoId,
+          widget.secao.codigo,
+        );
+        break;
+    }
+  }
+
+  Future<void> _finalizarTriagemCompleta() async {
+    await _triagemService.finalizarTriagem(
+      widget.educandoId,
+      observations: 'Triagem concluída via app Guardian',
+    );
   }
 
   void _perguntaAnterior() {
@@ -164,52 +277,20 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
         title: _buildAppBarProgress(),
         centerTitle: false,
       ),
-      body: _perguntasVisiveis.isEmpty
+      body: _isLoading
+          ? _buildLoadingState()
+          : _perguntasVisiveis.isEmpty
           ? _buildEmptyState()
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      if (widget.imagemSecao.isNotEmpty)
-                        Image.asset(
-                          widget.imagemSecao,
-                          width: 28,
-                          height: 28,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const Icon(Icons.folder_outlined, size: 28),
-                        )
-                      else
-                        const Icon(Icons.folder_outlined, size: 28),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          widget.secao.nome,
-                          style: GoogleFonts.poppins(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF1F294E),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  _buildSecaoHeader(),
                   const SizedBox(height: 24),
-                  Text(
-                    _perguntaAtual.questao,
-                    style: GoogleFonts.poppins(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1F294E),
-                      height: 1.3,
-                    ),
-                  ),
+                  _buildPerguntaText(),
                   const SizedBox(height: 24),
-                  ..._perguntaAtual.opcoes.map(
-                    (opcao) => _buildOpcaoRespostaCard(opcao),
-                  ),
+                  ..._buildOpcoesResposta(),
                   if (_perguntaAtual.tipo == TipoPergunta.register &&
                       _perguntaAtual.respostaSelecionada == 'resposta_aberta')
                     _buildCampoAberto(),
@@ -219,6 +300,209 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
                 ],
               ),
             ),
+    );
+  }
+
+  Widget _buildLoadingState() {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircularProgressIndicator(
+            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF1F294E)),
+          ),
+          SizedBox(height: 16),
+          Text('Salvando respostas...'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSecaoHeader() {
+    return Row(
+      children: [
+        if (widget.imagemSecao.isNotEmpty)
+          Image.asset(
+            widget.imagemSecao,
+            width: 28,
+            height: 28,
+            errorBuilder: (context, error, stackTrace) =>
+                const Icon(Icons.folder_outlined, size: 28),
+          )
+        else
+          const Icon(Icons.folder_outlined, size: 28),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            widget.secao.nome,
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF1F294E),
+            ),
+          ),
+        ),
+        if (_errorMessage != null)
+          Icon(Icons.error_outline, color: Colors.red[400], size: 20),
+      ],
+    );
+  }
+
+  Widget _buildPerguntaText() {
+    return Text(
+      _perguntaAtual.questao,
+      style: GoogleFonts.poppins(
+        fontSize: 18,
+        fontWeight: FontWeight.w600,
+        color: const Color(0xFF1F294E),
+        height: 1.3,
+      ),
+    );
+  }
+
+  List<Widget> _buildOpcoesResposta() {
+    return _perguntaAtual.opcoes
+        .map((opcao) => _buildOpcaoRespostaCard(opcao))
+        .toList();
+  }
+
+  Widget _buildOpcaoRespostaCard(OpcaoResposta opcao) {
+    final isSelected = _perguntaAtual.respostaSelecionada == opcao.valor;
+
+    return GestureDetector(
+      onTap: () => _atualizarResposta(_perguntaAtual, opcao.valor),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFFE8F0FE) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? const Color(0xFF2196F3) : Colors.grey[300]!,
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              isSelected ? Icons.check_circle : Icons.radio_button_unchecked,
+              color: isSelected ? const Color(0xFF2196F3) : Colors.grey[400],
+              size: 22,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                opcao.valor,
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  color: isSelected
+                      ? const Color(0xFF1F294E)
+                      : Colors.grey[700],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCampoAberto() {
+    final TextEditingController _campoController = TextEditingController(
+      text: _perguntaAtual.respostaAberta ?? '',
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: TextField(
+        maxLines: 3,
+        controller: _campoController,
+        onChanged: (value) {
+          _atualizarResposta(
+            _perguntaAtual,
+            'resposta_aberta',
+            respostaAberta: value,
+          );
+        },
+        decoration: InputDecoration(
+          hintText: 'Escreva aqui...',
+          fillColor: Colors.white,
+          filled: true,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: Colors.grey[300]!),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(color: Colors.grey[300]!),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Color(0xFF2196F3), width: 2),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavigationButtons() {
+    final isLast = _currentIndex == _perguntasVisiveis.length - 1;
+    final canNext = _perguntaAtual.temResposta;
+
+    return Row(
+      children: [
+        if (_currentIndex > 0)
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _perguntaAnterior,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF1F294E),
+                side: const BorderSide(color: Color(0xFF1F294E)),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                'Anterior',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        if (_currentIndex > 0) const SizedBox(width: 12),
+        Expanded(
+          child: ElevatedButton(
+            onPressed: canNext && !_isLoading ? _proximaPergunta : null,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1F294E),
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: Colors.grey[400],
+              disabledForegroundColor: Colors.white.withOpacity(0.8),
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: _isLoading
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  )
+                : Text(
+                    isLast ? 'FINALIZAR' : 'PRÓXIMA',
+                    style: GoogleFonts.poppins(
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -273,149 +557,64 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
     );
   }
 
-  Widget _buildOpcaoRespostaCard(OpcaoResposta opcao) {
-    final isSelected = _perguntaAtual.respostaSelecionada == opcao.valor;
-
-    return GestureDetector(
-      onTap: () => _atualizarResposta(_perguntaAtual, opcao.valor),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFE8F0FE) : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? const Color(0xFF2196F3) : Colors.grey[300]!,
-            width: isSelected ? 2 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              isSelected ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: isSelected ? const Color(0xFF2196F3) : Colors.grey[400],
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                opcao.valor,
-                style: GoogleFonts.poppins(
-                  fontSize: 14,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                  color: isSelected
-                      ? const Color(0xFF1F294E)
-                      : Colors.grey[700],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCampoAberto() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: TextField(
-        maxLines: 3,
-        onChanged: (value) => _atualizarResposta(
-          _perguntaAtual,
-          'resposta_aberta',
-          respostaAberta: value,
-        ),
-        decoration: InputDecoration(
-          hintText: 'Escreva aqui...',
-          fillColor: Colors.white,
-          filled: true,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavigationButtons() {
-    final isLast = _currentIndex == _perguntasVisiveis.length - 1;
-    final canNext = _perguntaAtual.temResposta;
-
-    return Row(
-      children: [
-        if (_currentIndex > 0)
-          Expanded(
-            child: OutlinedButton(
-              onPressed: _perguntaAnterior,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF1F294E),
-                side: const BorderSide(color: Color(0xFF1F294E)),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(
-                'Anterior',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-        if (_currentIndex > 0) const SizedBox(width: 12),
-        Expanded(
-          child: ElevatedButton(
-            onPressed: canNext ? _proximaPergunta : null,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1F294E),
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: Colors.grey[400],
-              disabledForegroundColor: Colors.white.withOpacity(0.8),
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: Text(
-              isLast ? 'FINALIZAR' : 'PRÓXIMA',
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildEmptyState() {
-    return Center(child: Text('Nenhuma pergunta disponível.'));
-  }
-
-  void _showExitDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Sair?'),
-        content: const Text('Seu progresso foi salvo.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Ficar'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              Navigator.pop(context);
-            },
-            child: const Text('Sair'),
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.error_outline, size: 64, color: Colors.grey[400]),
+          const SizedBox(height: 16),
+          Text(
+            'Nenhuma pergunta disponível',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+              color: Colors.grey[600],
+            ),
           ),
         ],
       ),
     );
   }
+
+  Future<void> _showExitDialog() async {
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          'Sair da Triagem?',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+        ),
+        content: Text(
+          'Seu progresso foi salvo. Você pode continuar depois.',
+          style: GoogleFonts.poppins(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(
+              'Continuar',
+              style: GoogleFonts.poppins(color: const Color(0xFF1F294E)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text('Sair', style: GoogleFonts.poppins(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldExit == true && mounted) {
+      Navigator.pop(context);
+    }
+  }
 }
 
 class AppBarSquigglePainter extends CustomPainter {
   final Color color;
-  AppBarSquigglePainter({required this.color});
+
+  const AppBarSquigglePainter({required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -440,5 +639,5 @@ class AppBarSquigglePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant AppBarSquigglePainter oldDelegate) => false;
 }

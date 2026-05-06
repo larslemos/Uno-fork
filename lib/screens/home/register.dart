@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-
-// Import do modelo EducandoData (ajuste o caminho conforme necessário)
-// import 'home_screen.dart';
+import 'package:uno/core/api/api_service.dart';
 
 class RegisterEducandoScreen extends StatefulWidget {
   const RegisterEducandoScreen({super.key});
@@ -29,6 +27,7 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
   String? _classeSelecionada;
   String? _diagnosticoPrevio;
   bool _aceitaTermos = false;
+  bool _isLoading = false; // NOVO: estado de carregamento
 
   // Error messages
   String? _nomeError;
@@ -90,11 +89,10 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
 
   final List<String> _diagnosticosPrevios = ['Sim', 'Não', 'Não sei informar'];
 
-  final List<Map<String, dynamic>> _tiposDocumento = [
-    {'value': 'bilhete', 'label': 'Bilhete de Identidade'},
+  final List<Map<String, String>> _tiposDocumento = [
+    {'value': 'bilhete', 'label': 'B.I'},
     {'value': 'passaporte', 'label': 'Passaporte'},
     {'value': 'certidao', 'label': 'Certidão de Nascimento'},
-    {'value': 'direito', 'label': 'Cartão de Direito'},
   ];
 
   @override
@@ -137,10 +135,8 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
   Future<void> _selecionarDataNascimento() async {
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: DateTime.now().subtract(
-        const Duration(days: 365 * 5),
-      ), // 5 anos atrás
-      firstDate: DateTime(1990), // ALTERADO: de 1990 ao invés de 18 anos atrás
+      initialDate: DateTime.now().subtract(const Duration(days: 365 * 5)),
+      firstDate: DateTime(1990),
       lastDate: DateTime.now(),
       locale: const Locale('pt', 'MZ'),
       builder: (BuildContext context, Widget? child) {
@@ -167,7 +163,15 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
   }
 
   String _formatarData(DateTime date) {
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
+
+  String _formatarDataExibicao(DateTime date) {
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  bool _isDiagnosticoDescricaoRequired() {
+    return _diagnosticoPrevio == 'Sim';
   }
 
   bool _validarCampos() {
@@ -226,10 +230,14 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         _diagnosticoPrevioError = null;
       }
 
-      if (_descricaoDiagnosticoController.text.isEmpty) {
-        _descricaoDiagnosticoError =
-            'Por favor, preencha a descrição do diagnóstico prévio';
-        isValid = false;
+      if (_isDiagnosticoDescricaoRequired()) {
+        if (_descricaoDiagnosticoController.text.isEmpty) {
+          _descricaoDiagnosticoError =
+              'Por favor, preencha a descrição do diagnóstico prévio';
+          isValid = false;
+        } else {
+          _descricaoDiagnosticoError = null;
+        }
       } else {
         _descricaoDiagnosticoError = null;
       }
@@ -246,18 +254,99 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
     return isValid;
   }
 
-  void _registrarEducando() {
-    if (_validarCampos()) {
-      // Criar o objeto EducandoData para retornar
-      final novoEducando = EducandoData(
-        nome: _nomeController.text,
-        status: 'Pendente', // Status inicial
-        statusColor: Colors.orange,
-        ultimaAtualizacao: 'agora mesmo',
+  // NOVO: Método para converter data do formato DD/MM/YYYY para YYYY-MM-DD
+  String _converterDataParaAPI(String data) {
+    // Data vem no formato DD/MM/YYYY
+    final partes = data.split('/');
+    if (partes.length == 3) {
+      return '${partes[2]}-${partes[1].padLeft(2, '0')}-${partes[0].padLeft(2, '0')}';
+    }
+    return data;
+  }
+
+  // MODIFICADO: Registrar no backend
+  Future<void> _registrarEducando() async {
+    if (!_validarCampos()) return;
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final apiService = ApiService();
+
+      // Converter gênero para inglês (API espera Male/Female/Other)
+      final generoAPI = _generoSelecionado == 'Masculino' ? 'Male' : 'Female';
+
+      // Preparar os dados conforme a documentação da API
+      final response = await apiService.registerChild(
+        fullName: _nomeController.text,
+        dateOfBirth: _converterDataParaAPI(_dataNascimentoController.text),
+        gender: generoAPI,
+        idNumber: _numeroDocumentoController.text,
+        province: _provinciaSelecionada,
+        district: null, // Pode adicionar se tiver no formulário
+        address: null, // Pode adicionar se tiver no formulário
+        phone: null, // Telefone da criança (opcional)
+        entityId: null, // ID da escola (se disponível)
+        gradeLevel: _classeSelecionada,
+        hasPriorDiagnosis: _diagnosticoPrevio == 'Sim',
+        priorDiagnosisDescription: _isDiagnosticoDescricaoRequired()
+            ? _descricaoDiagnosticoController.text
+            : null,
+        dataSharingConsent: _aceitaTermos,
       );
 
-      // Retornar o educando para a tela anterior
-      Navigator.pop(context, novoEducando);
+      // Verificar se o registo foi bem sucedido
+      if (response.containsKey('data')) {
+        final childData = response['data'];
+
+        // Criar objeto para retornar
+        final novoEducando = EducandoData(
+          id: childData['id'] ?? '',
+          nome: childData['person']['full_name'] ?? _nomeController.text,
+          status: 'Registado',
+          statusColor: Colors.green,
+          ultimaAtualizacao: _formatarDataExibicao(DateTime.now()),
+        );
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Educando registado com sucesso!'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
+          );
+          Navigator.pop(context, novoEducando);
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        String errorMessage = 'Erro ao registrar educando. Tente novamente.';
+
+        if (e is ValidationException) {
+          // Erro de validação da API
+          final errors = e.errors;
+          errorMessage = errors.values.first.first.toString();
+        } else if (e is ApiException) {
+          errorMessage = e.message;
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMessage),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -286,185 +375,212 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         centerTitle: true,
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
-          child: Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: const Color.fromARGB(255, 244, 250, 252),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.grey[300]!, width: 1.5),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Dados do Educando',
-                    style: GoogleFonts.poppins(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      color: const Color.fromARGB(255, 31, 42, 68),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Preencha todas as informações abaixo (* campos obrigatórios)',
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.grey[600],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  _buildTextField(
-                    label: 'Nome Completo',
-                    hint: 'Digite o nome completo do educando',
-                    controller: _nomeController,
-                    focusNode: _nomeFocusNode,
-                    isFocused: _isNomeFocused,
-                    error: _nomeError,
-                    icon: Icons.person_outline,
-                    required: true,
-                  ),
-                  const SizedBox(height: 16),
-
-                  _buildDateField(),
-                  const SizedBox(height: 16),
-
-                  _buildGeneroField(),
-                  const SizedBox(height: 16),
-
-                  _buildDocumentoField(),
-                  const SizedBox(height: 16),
-
-                  _buildDropdownField(
-                    label: 'Província',
-                    value: _provinciaSelecionada,
-                    hint: 'Selecione a província',
-                    items: _provinciasMocambique,
-                    onChanged: (value) {
-                      setState(() {
-                        _provinciaSelecionada = value;
-                        if (_provinciaError != null) _provinciaError = null;
-                      });
-                    },
-                    error: _provinciaError,
-                    icon: Icons.location_on_outlined,
-                    required: true,
-                  ),
-                  const SizedBox(height: 16),
-
-                  _buildTextField(
-                    label: 'Escola',
-                    hint: 'Nome da escola onde estuda (opcional)',
-                    controller: _escolaController,
-                    focusNode: _escolaFocusNode,
-                    isFocused: _isEscolaFocused,
-                    error: _escolaError,
-                    icon: Icons.school_outlined,
-                    required: false,
-                  ),
-                  const SizedBox(height: 16),
-
-                  _buildDropdownField(
-                    label: 'Classe',
-                    value: _classeSelecionada,
-                    hint: 'Selecione a classe (opcional)',
-                    items: _classes,
-                    onChanged: (value) {
-                      setState(() {
-                        _classeSelecionada = value;
-                        if (_classeError != null) _classeError = null;
-                      });
-                    },
-                    error: _classeError,
-                    icon: Icons.class_outlined,
-                    required: false,
-                  ),
-                  const SizedBox(height: 16),
-
-                  _buildDropdownField(
-                    label: 'Indicação de Diagnóstico Prévio',
-                    value: _diagnosticoPrevio,
-                    hint: 'Selecione',
-                    items: _diagnosticosPrevios,
-                    onChanged: (value) {
-                      setState(() {
-                        _diagnosticoPrevio = value;
-                        if (_diagnosticoPrevioError != null)
-                          _diagnosticoPrevioError = null;
-                      });
-                    },
-                    error: _diagnosticoPrevioError,
-                    icon: Icons.health_and_safety_outlined,
-                    required: true,
-                  ),
-                  const SizedBox(height: 16),
-
-                  _buildTextField(
-                    label: 'Descrição do Diagnóstico Prévio',
-                    hint: 'Descreva detalhadamente o diagnóstico',
-                    controller: _descricaoDiagnosticoController,
-                    focusNode: _descricaoDiagnosticoFocusNode,
-                    isFocused: _isDescricaoDiagnosticoFocused,
-                    error: _descricaoDiagnosticoError,
-                    icon: Icons.description_outlined,
-                    maxLines: 3,
-                    required: true,
-                  ),
-                  const SizedBox(height: 16),
-
-                  _buildTermsCheckbox(),
-
-                  const SizedBox(height: 24),
-
-                  Center(
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: _registrarEducando,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color.fromARGB(
-                            255,
-                            31,
-                            42,
-                            68,
-                          ),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          elevation: 2,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'Registrar Educando',
-                              style: GoogleFonts.poppins(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            const Icon(Icons.arrow_forward, size: 16),
-                          ],
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(16.0),
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: const Color.fromARGB(255, 244, 250, 252),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.grey[300]!, width: 1.5),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Dados do Educando',
+                        style: GoogleFonts.poppins(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: const Color.fromARGB(255, 31, 42, 68),
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Preencha todas as informações abaixo (* campos obrigatórios)',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      _buildTextField(
+                        label: 'Nome Completo',
+                        hint: 'Digite o nome completo do educando',
+                        controller: _nomeController,
+                        focusNode: _nomeFocusNode,
+                        isFocused: _isNomeFocused,
+                        error: _nomeError,
+                        icon: Icons.person_outline,
+                        required: true,
+                      ),
+                      const SizedBox(height: 16),
+
+                      _buildDateField(),
+                      const SizedBox(height: 16),
+
+                      _buildGeneroField(),
+                      const SizedBox(height: 16),
+
+                      _buildDocumentoField(),
+                      const SizedBox(height: 16),
+
+                      _buildDropdownField(
+                        label: 'Província',
+                        value: _provinciaSelecionada,
+                        hint: 'Selecione a província',
+                        items: _provinciasMocambique,
+                        onChanged: (value) {
+                          setState(() {
+                            _provinciaSelecionada = value;
+                            if (_provinciaError != null) _provinciaError = null;
+                          });
+                        },
+                        error: _provinciaError,
+                        icon: Icons.location_on_outlined,
+                        required: true,
+                      ),
+                      const SizedBox(height: 16),
+
+                      _buildTextField(
+                        label: 'Escola',
+                        hint: 'Nome da escola onde estuda (opcional)',
+                        controller: _escolaController,
+                        focusNode: _escolaFocusNode,
+                        isFocused: _isEscolaFocused,
+                        error: _escolaError,
+                        icon: Icons.school_outlined,
+                        required: false,
+                      ),
+                      const SizedBox(height: 16),
+
+                      _buildDropdownField(
+                        label: 'Classe',
+                        value: _classeSelecionada,
+                        hint: 'Selecione a classe (opcional)',
+                        items: _classes,
+                        onChanged: (value) {
+                          setState(() {
+                            _classeSelecionada = value;
+                            if (_classeError != null) _classeError = null;
+                          });
+                        },
+                        error: _classeError,
+                        icon: Icons.class_outlined,
+                        required: false,
+                      ),
+                      const SizedBox(height: 16),
+
+                      _buildDropdownField(
+                        label: 'Indicação de Diagnóstico Prévio',
+                        value: _diagnosticoPrevio,
+                        hint: 'Selecione',
+                        items: _diagnosticosPrevios,
+                        onChanged: (value) {
+                          setState(() {
+                            _diagnosticoPrevio = value;
+                            if (_diagnosticoPrevioError != null)
+                              _diagnosticoPrevioError = null;
+                            if (!_isDiagnosticoDescricaoRequired()) {
+                              _descricaoDiagnosticoError = null;
+                            }
+                          });
+                        },
+                        error: _diagnosticoPrevioError,
+                        icon: Icons.health_and_safety_outlined,
+                        required: true,
+                      ),
+                      const SizedBox(height: 16),
+
+                      _buildTextField(
+                        label: 'Descrição do Diagnóstico Prévio',
+                        hint: _isDiagnosticoDescricaoRequired()
+                            ? 'Descreva detalhadamente o diagnóstico'
+                            : 'Descreva detalhadamente o diagnóstico (opcional)',
+                        controller: _descricaoDiagnosticoController,
+                        focusNode: _descricaoDiagnosticoFocusNode,
+                        isFocused: _isDescricaoDiagnosticoFocused,
+                        error: _descricaoDiagnosticoError,
+                        icon: Icons.description_outlined,
+                        maxLines: 3,
+                        required: _isDiagnosticoDescricaoRequired(),
+                      ),
+                      const SizedBox(height: 16),
+
+                      _buildTermsCheckbox(),
+                      const SizedBox(height: 24),
+
+                      Center(
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            onPressed: _isLoading ? null : _registrarEducando,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color.fromARGB(
+                                255,
+                                31,
+                                42,
+                                68,
+                              ),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              elevation: 2,
+                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        Colors.white,
+                                      ),
+                                    ),
+                                  )
+                                : Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        'Registrar Educando',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Icon(Icons.arrow_forward, size: 16),
+                                    ],
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
-          ),
+            if (_isLoading)
+              Container(
+                color: Colors.black.withOpacity(0.3),
+                child: const Center(child: CircularProgressIndicator()),
+              ),
+          ],
         ),
       ),
     );
   }
+
+  // ... (todos os métodos _buildTextField, _buildDateField, etc. permanecem iguais)
+  // Apenas adicionei o método _converterDataParaAPI e modifiquei o _registrarEducando
 
   Widget _buildTextField({
     required String label,
@@ -871,7 +987,7 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              flex: 3,
+              flex: 4,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -913,7 +1029,7 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
                                 return DropdownMenuItem<String>(
                                   value: tipo['value'],
                                   child: Text(
-                                    tipo['label'],
+                                    tipo['label']!,
                                     style: GoogleFonts.poppins(
                                       fontSize: 13,
                                       color: Colors.black,
@@ -955,7 +1071,7 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              flex: 7,
+              flex: 6,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1125,7 +1241,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
   }
 }
 
-// Painter para borda tracejada
 class DashedBorderPainterRegister extends CustomPainter {
   final Color color;
   final double strokeWidth;
@@ -1176,15 +1291,16 @@ class DashedBorderPainterRegister extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-// Modelo de Dados (se não estiver em um arquivo separado)
-// Se você já tem a classe EducandoData em outro arquivo, remova esta parte
+// Modelo de Dados (atualizado com ID)
 class EducandoData {
+  final String id;
   final String nome;
   final String status;
   final Color statusColor;
   final String ultimaAtualizacao;
 
   EducandoData({
+    required this.id,
     required this.nome,
     required this.status,
     required this.statusColor,

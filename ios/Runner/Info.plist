@@ -26,6 +26,25 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	
+	<!-- ========== DEEP LINKS (UNIVERSAL LINKS) - ADICIONAR ========== -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<true/>
+	
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Dondzalandia</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>https</string>
+				<string>dondzalandia</string>
+			</array>
+		</dict>
+	</array>
+	<!-- ========== FIM DEEP LINKS ========== -->
+	
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

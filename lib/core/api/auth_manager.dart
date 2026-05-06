@@ -1,5 +1,6 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
-import 'api_service.dart';
+import 'package:uno/core/api/api_service.dart';
 
 /// Gerenciador centralizado de autenticação
 class AuthManager {
@@ -45,21 +46,42 @@ class AuthManager {
     }
   }
 
-  /// Fazer login
+  /// Fazer login - VERSÃO CORRIGIDA
   Future<Map<String, dynamic>> login({
     required String identifier,
     required String password,
   }) async {
     try {
+      debugPrint('🔐 AuthManager: Iniciando login para $identifier');
+      debugPrint('🔐 AuthManager: Senha: ${'*' * password.length}');
+
       final response = await _apiService.login(
         identifier: identifier,
         password: password,
+      );
+
+      debugPrint('📦 AuthManager: Resposta recebida: $response');
+
+      // VERIFICAR se o token foi salvo corretamente
+      final savedToken = await _apiService.getToken();
+      debugPrint(
+        '🔑 AuthManager: Token salvo? ${savedToken != null ? "SIM" : "NÃO"}',
+      );
+
+      if (savedToken == null || savedToken.isEmpty) {
+        debugPrint('❌ AuthManager: Token NÃO foi salvo!');
+        throw ApiException('Erro ao salvar token de autenticação');
+      }
+
+      debugPrint(
+        '✅ AuthManager: Login bem sucedido! Token: ${savedToken.substring(0, savedToken.length > 20 ? 20 : savedToken.length)}...',
       );
 
       // Login bem sucedido
       _notifyListeners(true);
       return response;
     } catch (e) {
+      debugPrint('❌ AuthManager: Erro no login: $e');
       rethrow;
     }
   }
@@ -109,5 +131,12 @@ class AuthManager {
     await _apiService.clearAllData();
     _listeners.clear();
     _onTokenExpired = null;
+  }
+
+  /// Limpar token inválido (quando receber 419)
+  Future<void> clearInvalidToken() async {
+    debugPrint('🧹 AuthManager: Limpando token inválido');
+    await _apiService.clearAllData();
+    _notifyListeners(false);
   }
 }
