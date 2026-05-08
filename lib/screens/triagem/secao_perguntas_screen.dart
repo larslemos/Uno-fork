@@ -4,14 +4,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'dart:math' as math;
 import '../../models/triagem_models.dart';
 import '../../services/triagem_service.dart';
-import 'parabens_screen.dart';
 
 class SecaoPerguntasScreen extends StatefulWidget {
   final String educandoId;
   final String educandoNome;
   final SecaoTriagem secao;
   final VoidCallback onProgressAtualizado;
-  final String imagemSecao;
+  final String? imagemSecao;
   final bool isLastSecao;
 
   const SecaoPerguntasScreen({
@@ -20,7 +19,7 @@ class SecaoPerguntasScreen extends StatefulWidget {
     required this.educandoNome,
     required this.secao,
     required this.onProgressAtualizado,
-    required this.imagemSecao,
+    this.imagemSecao,
     this.isLastSecao = false,
   });
 
@@ -45,7 +44,6 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
 
   @override
   void dispose() {
-    // Liberar os controladores ao sair da tela
     for (var controller in _textControllers.values) {
       controller.dispose();
     }
@@ -59,7 +57,6 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
             pergunta.respostaSelecionada ?? pergunta.respostaAberta;
       }
 
-      // Criar controlador para cada pergunta que pode ter campo aberto
       if (pergunta.tipo == TipoPergunta.register) {
         _textControllers[pergunta.codigo] = TextEditingController(
           text: pergunta.respostaAberta ?? '',
@@ -74,6 +71,10 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
     _perguntasVisiveis = widget.secao.perguntas
         .where((p) => _triagemService.isPerguntaVisivel(p, _respostas))
         .toList();
+
+    if (_currentIndex >= _perguntasVisiveis.length) {
+      _currentIndex = 0;
+    }
   }
 
   void _atualizarResposta(
@@ -87,7 +88,6 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
       _atualizarPerguntasVisiveis();
     });
 
-    // Salvar localmente e enviar para backend
     await _triagemService.salvarResposta(
       widget.educandoId,
       pergunta.codigo,
@@ -125,49 +125,26 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
     });
 
     try {
-      // Enviar todas as respostas da secção para o backend
+      // Apenas enviar as respostas - NÃO finalizar a triagem
       await _enviarSecaoParaBackend();
-
-      // Atualizar progresso na tela anterior
       widget.onProgressAtualizado();
 
       if (!mounted) return;
 
-      if (widget.isLastSecao) {
-        // Finalizar triagem completa no backend
-        await _finalizarTriagemCompleta();
-
-        if (!mounted) return;
-
-        // Navegar para a tela de parabéns
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ParabensScreen(
-              educandoNome: widget.educandoNome,
-              educandoId: widget.educandoId,
-              onVoltar: () {
-                Navigator.popUntil(context, (route) => route.isFirst);
-              },
-            ),
+      // Mostrar snackbar de sucesso
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '✅ Respostas da secção "${widget.secao.nome}" salvas com sucesso!',
+            style: GoogleFonts.poppins(color: Colors.white),
           ),
-        );
-      } else {
-        // Mostrar snackbar e voltar
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '🎉 Secção "${widget.secao.nome}" concluída!',
-              style: GoogleFonts.poppins(color: Colors.white),
-            ),
-            backgroundColor: Colors.green,
-            duration: const Duration(seconds: 2),
-          ),
-        );
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 2),
+        ),
+      );
 
-        if (mounted) {
-          Navigator.pop(context);
-        }
+      if (mounted) {
+        Navigator.pop(context);
       }
     } catch (e) {
       setState(() {
@@ -189,7 +166,6 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
   }
 
   Future<void> _enviarSecaoParaBackend() async {
-    // Coletar todas as respostas da secção atual
     final payload = <String, dynamic>{};
 
     for (var pergunta in widget.secao.perguntas) {
@@ -204,62 +180,9 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
     if (payload.isEmpty) return;
 
     // Enviar conforme o tipo de secção
-    switch (widget.secao.codigo) {
-      case 'I': // Histórico Escolar
-        await _triagemService.enviarSecaoCompleta(
-          widget.educandoId,
-          widget.secao.codigo,
-        );
-        break;
-      case 'II': // Visão
-        await _triagemService.enviarSecaoCompleta(
-          widget.educandoId,
-          widget.secao.codigo,
-        );
-        break;
-      case 'III': // Audição
-        await _triagemService.enviarSecaoCompleta(
-          widget.educandoId,
-          widget.secao.codigo,
-        );
-        break;
-      case 'IV': // Mobilidade
-        await _triagemService.enviarSecaoCompleta(
-          widget.educandoId,
-          widget.secao.codigo,
-        );
-        break;
-      case 'V': // Cognição
-        await _triagemService.enviarSecaoCompleta(
-          widget.educandoId,
-          widget.secao.codigo,
-        );
-        break;
-      case 'VI': // Comunicação
-        await _triagemService.enviarSecaoCompleta(
-          widget.educandoId,
-          widget.secao.codigo,
-        );
-        break;
-      case 'VII': // Autonomia
-        await _triagemService.enviarSecaoCompleta(
-          widget.educandoId,
-          widget.secao.codigo,
-        );
-        break;
-      case 'VIII': // Saúde Mental
-        await _triagemService.enviarSecaoCompleta(
-          widget.educandoId,
-          widget.secao.codigo,
-        );
-        break;
-    }
-  }
-
-  Future<void> _finalizarTriagemCompleta() async {
-    await _triagemService.finalizarTriagem(
+    await _triagemService.enviarSecaoCompleta(
       widget.educandoId,
-      observations: 'Triagem concluída via app Guardian',
+      widget.secao.codigo,
     );
   }
 
@@ -338,9 +261,9 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
   Widget _buildSecaoHeader() {
     return Row(
       children: [
-        if (widget.imagemSecao.isNotEmpty)
+        if (widget.imagemSecao != null && widget.imagemSecao!.isNotEmpty)
           Image.asset(
-            widget.imagemSecao,
+            widget.imagemSecao!,
             width: 28,
             height: 28,
             errorBuilder: (context, error, stackTrace) =>
@@ -426,7 +349,6 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
   }
 
   Widget _buildCampoAberto() {
-    // Reutilizar o controlador existente ou criar um novo
     final controller = _textControllers.putIfAbsent(
       _perguntaAtual.codigo,
       () => TextEditingController(text: _perguntaAtual.respostaAberta ?? ''),
@@ -438,7 +360,6 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
         maxLines: 3,
         controller: controller,
         onChanged: (value) {
-          // Garantir que o cursor fique no final do texto
           if (controller.selection !=
               TextSelection.fromPosition(
                 TextPosition(offset: controller.text.length),
@@ -523,7 +444,7 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
                     ),
                   )
                 : Text(
-                    isLast ? 'FINALIZAR' : 'PRÓXIMA',
+                    isLast ? 'SALVAR' : 'PRÓXIMA',
                     style: GoogleFonts.poppins(
                       fontWeight: FontWeight.w600,
                       color: Colors.white,

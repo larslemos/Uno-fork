@@ -55,22 +55,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // Preencer com credenciais de teste
-  void _fillTestCredentials() {
-    setState(() {
-      _emailController.text = 'teste@teste.com';
-      _passwordController.text = 'Teste01';
-      _errorMessage = null;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('✅ Credenciais de teste preenchidas'),
-        duration: Duration(seconds: 1),
-        backgroundColor: Colors.green,
-      ),
-    );
-  }
-
   @override
   void dispose() {
     _emailFocusNode.dispose();
@@ -612,26 +596,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
                               const SizedBox(height: 12),
 
-                              // Esqueceu a senha + Teste
+                              // Esqueceu a senha
                               Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
-                                  GestureDetector(
-                                    onTap: _isLoading
-                                        ? null
-                                        : _fillTestCredentials,
-                                    child: Text(
-                                      '🧪 Teste',
-                                      style: GoogleFonts.poppins(
-                                        color: _isLoading
-                                            ? Colors.grey[400]
-                                            : Colors.blue[600],
-                                        fontSize: 12,
-                                        decoration: TextDecoration.underline,
-                                      ),
-                                    ),
-                                  ),
                                   GestureDetector(
                                     onTap: _isLoading
                                         ? null
@@ -758,13 +726,6 @@ class _LoginScreenState extends State<LoginScreen> {
             );
           },
         ),
-      ),
-      floatingActionButton: FloatingActionButton.small(
-        onPressed: () {
-          Navigator.pushNamed(context, '/debug');
-        },
-        backgroundColor: Colors.deepPurple,
-        child: const Icon(Icons.bug_report, size: 20),
       ),
     );
   }

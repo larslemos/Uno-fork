@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/models/triagem_respostas.dart';
 import 'dart:math' as math;
 import 'package:uno/widgets/utilis/localfiles.dart';
+import 'package:uno/models/triagem_models.dart';
 import 'package:uno/services/triagem_service.dart';
 import 'secao_perguntas_screen.dart';
 
@@ -53,8 +54,6 @@ class _TriagemScreenState extends State<TriagemScreen> {
     try {
       await _triagemService.carregarPerguntas();
       await _triagemService.carregarRespostasSalvas(widget.educandoId);
-
-      // Tentar sincronizar com backend
       await _triagemService.sincronizarBackend();
 
       final stats = _triagemService.getEstatisticas(widget.educandoId);
@@ -153,6 +152,14 @@ class _TriagemScreenState extends State<TriagemScreen> {
       ];
     } catch (e) {
       debugPrint('Erro ao carregar dados: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erro ao carregar triagem: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -254,6 +261,15 @@ class _TriagemScreenState extends State<TriagemScreen> {
           icon: const Icon(Icons.arrow_back, color: Color(0xFF1F294E)),
           onPressed: () => Navigator.pop(context),
         ),
+        title: Text(
+          'Triagem do ${widget.educandoNome}',
+          style: GoogleFonts.poppins(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF1F294E),
+          ),
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           IconButton(
             icon: const Icon(
@@ -261,6 +277,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
               color: Color(0xFF1F294E),
             ),
             onPressed: _visualizarRespostas,
+            tooltip: 'Ver respostas',
           ),
           IconButton(
             icon: _isSyncing
@@ -276,6 +293,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
                   )
                 : const Icon(Icons.sync, color: Color(0xFF1F294E)),
             onPressed: _isSyncing ? null : _sincronizarManual,
+            tooltip: 'Sincronizar',
           ),
         ],
       ),
@@ -433,6 +451,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
             style: GoogleFonts.poppins(
               fontSize: 13,
               fontWeight: FontWeight.w500,
+              color: Colors.grey[600],
             ),
           ),
         ),
@@ -494,7 +513,11 @@ class _TriagemScreenState extends State<TriagemScreen> {
   void _navegarParaSecao(String categoriaNome) {
     final secaoCodigo = _categoriaToSecaoCodigo[categoriaNome];
     if (secaoCodigo != null) {
-      final secao = _triagemService.buscarSecaoPorCodigo(secaoCodigo);
+      // CORREÇÃO: Passar o educandoId para buscar a seção correta
+      final secao = _triagemService.buscarSecaoPorCodigo(
+        widget.educandoId,
+        secaoCodigo,
+      );
       if (secao != null) {
         final imagemSecao = _getImagemSecao(categoriaNome);
         final isLastSecao = categoriaNome == 'Saúde Mental';

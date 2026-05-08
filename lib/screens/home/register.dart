@@ -11,13 +11,14 @@ class RegisterEducandoScreen extends StatefulWidget {
 }
 
 class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
+  final ApiService _apiService = ApiService();
+
   // Controllers
   final TextEditingController _nomeController = TextEditingController();
   final TextEditingController _dataNascimentoController =
       TextEditingController();
   final TextEditingController _numeroDocumentoController =
       TextEditingController();
-  final TextEditingController _escolaController = TextEditingController();
   final TextEditingController _descricaoDiagnosticoController =
       TextEditingController();
 
@@ -25,10 +26,19 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
   String? _generoSelecionado;
   String? _tipoDocumentoSelecionado;
   String? _provinciaSelecionada;
+  String? _escolaSelecionada;
   String? _classeSelecionada;
   String? _diagnosticoPrevio;
   bool _aceitaTermos = false;
   bool _isLoading = false;
+
+  // Lists from API
+  List<Map<String, dynamic>> _escolas = [];
+  List<Map<String, dynamic>> _classes = [];
+  bool _isLoadingEscolas = true;
+  bool _isLoadingClasses = true;
+  String? _erroEscolas;
+  String? _erroClasses;
 
   // Error messages
   String? _nomeError;
@@ -47,14 +57,12 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
   final FocusNode _nomeFocusNode = FocusNode();
   final FocusNode _dataNascimentoFocusNode = FocusNode();
   final FocusNode _numeroDocumentoFocusNode = FocusNode();
-  final FocusNode _escolaFocusNode = FocusNode();
   final FocusNode _descricaoDiagnosticoFocusNode = FocusNode();
 
   // Focus states
   bool _isNomeFocused = false;
   bool _isDataNascimentoFocused = false;
   bool _isNumeroDocumentoFocused = false;
-  bool _isEscolaFocused = false;
   bool _isDescricaoDiagnosticoFocused = false;
 
   // Lists for dropdowns
@@ -72,22 +80,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
     'Niassa',
   ];
 
-  final List<String> _classes = [
-    'Pré-escola',
-    '1ª classe',
-    '2ª classe',
-    '3ª classe',
-    '4ª classe',
-    '5ª classe',
-    '6ª classe',
-    '7ª classe',
-    '8ª classe',
-    '9ª classe',
-    '10ª classe',
-    '11ª classe',
-    '12ª classe',
-  ];
-
   final List<String> _diagnosticosPrevios = ['Sim', 'Não', 'Não sei informar'];
 
   final List<Map<String, String>> _tiposDocumento = [
@@ -99,27 +91,123 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
   @override
   void initState() {
     super.initState();
+    _carregarDadosIniciais();
+    _addFocusListeners();
+  }
+
+  Future<void> _carregarDadosIniciais() async {
+    setState(() {
+      _isLoadingEscolas = true;
+      _isLoadingClasses = true;
+      _erroEscolas = null;
+      _erroClasses = null;
+    });
+
+    // Carregar escolas
+    try {
+      debugPrint('📡 Iniciando carregamento de escolas...');
+      final escolasResponse = await _apiService.getSchools();
+      debugPrint('📡 Resposta escolas: $escolasResponse');
+
+      if (escolasResponse.containsKey('data')) {
+        final data = escolasResponse['data'];
+        if (data is List) {
+          setState(() {
+            _escolas = data
+                .map(
+                  (e) => {
+                    'id': e['id']?.toString() ?? '',
+                    'name': e['name'] ?? 'Sem nome',
+                  },
+                )
+                .toList();
+            _isLoadingEscolas = false;
+          });
+          debugPrint('✅ Carregadas ${_escolas.length} escolas');
+        } else {
+          setState(() {
+            _isLoadingEscolas = false;
+            _erroEscolas = 'Nenhuma escola encontrada';
+          });
+        }
+      } else {
+        setState(() {
+          _isLoadingEscolas = false;
+          _erroEscolas = 'Erro ao carregar escolas';
+        });
+      }
+    } catch (e) {
+      debugPrint('❌ Erro ao carregar escolas: $e');
+      setState(() {
+        _isLoadingEscolas = false;
+        _erroEscolas = 'Erro ao carregar escolas';
+      });
+    }
+
+    // Carregar classes
+    try {
+      debugPrint('📡 Iniciando carregamento de classes...');
+      final classesResponse = await _apiService.getGrades();
+      debugPrint('📡 Resposta classes: $classesResponse');
+
+      if (classesResponse.containsKey('data')) {
+        final data = classesResponse['data'];
+        if (data is List) {
+          setState(() {
+            _classes = data
+                .map(
+                  (c) => {
+                    'id': c['id']?.toString() ?? '',
+                    'name': c['name'] ?? 'Sem nome',
+                  },
+                )
+                .toList();
+            _isLoadingClasses = false;
+          });
+          debugPrint('✅ Carregadas ${_classes.length} classes');
+        } else {
+          setState(() {
+            _isLoadingClasses = false;
+            _erroClasses = 'Nenhuma classe encontrada';
+          });
+        }
+      } else {
+        setState(() {
+          _isLoadingClasses = false;
+          _erroClasses = 'Erro ao carregar classes';
+        });
+      }
+    } catch (e) {
+      debugPrint('❌ Erro ao carregar classes: $e');
+      setState(() {
+        _isLoadingClasses = false;
+        _erroClasses = 'Erro ao carregar classes';
+      });
+    }
+  }
+
+  void _addFocusListeners() {
     _nomeFocusNode.addListener(() {
-      setState(() => _isNomeFocused = _nomeFocusNode.hasFocus);
+      if (mounted) setState(() => _isNomeFocused = _nomeFocusNode.hasFocus);
     });
     _dataNascimentoFocusNode.addListener(() {
-      setState(
-        () => _isDataNascimentoFocused = _dataNascimentoFocusNode.hasFocus,
-      );
+      if (mounted)
+        setState(
+          () => _isDataNascimentoFocused = _dataNascimentoFocusNode.hasFocus,
+        );
     });
     _numeroDocumentoFocusNode.addListener(() {
-      setState(
-        () => _isNumeroDocumentoFocused = _numeroDocumentoFocusNode.hasFocus,
-      );
-    });
-    _escolaFocusNode.addListener(() {
-      setState(() => _isEscolaFocused = _escolaFocusNode.hasFocus);
+      if (mounted)
+        setState(
+          () => _isNumeroDocumentoFocused = _numeroDocumentoFocusNode.hasFocus,
+        );
     });
     _descricaoDiagnosticoFocusNode.addListener(() {
-      setState(
-        () => _isDescricaoDiagnosticoFocused =
-            _descricaoDiagnosticoFocusNode.hasFocus,
-      );
+      if (mounted)
+        setState(
+          () => _isDescricaoDiagnosticoFocused =
+              _descricaoDiagnosticoFocusNode.hasFocus,
+        );
     });
   }
 
@@ -128,7 +216,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
     _nomeFocusNode.dispose();
     _dataNascimentoFocusNode.dispose();
     _numeroDocumentoFocusNode.dispose();
-    _escolaFocusNode.dispose();
     _descricaoDiagnosticoFocusNode.dispose();
     super.dispose();
   }
@@ -167,10 +254,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
   }
 
-  String _formatarDataAPI(DateTime date) {
-    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-  }
-
   String _converterDataParaAPI(String data) {
     if (data.isEmpty) return '';
     final partes = data.split('/');
@@ -182,10 +265,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
 
   bool _isDiagnosticoDescricaoRequired() {
     return _diagnosticoPrevio == 'Sim';
-  }
-
-  String _formatarUltimaAtualizacao() {
-    return 'agora mesmo';
   }
 
   bool _validarCampos() {
@@ -234,8 +313,19 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         _provinciaError = null;
       }
 
-      _escolaError = null;
-      _classeError = null;
+      if (_escolaSelecionada == null && _escolas.isNotEmpty) {
+        _escolaError = 'Por favor, selecione a escola';
+        isValid = false;
+      } else {
+        _escolaError = null;
+      }
+
+      if (_classeSelecionada == null && _classes.isNotEmpty) {
+        _classeError = 'Por favor, selecione a classe';
+        isValid = false;
+      } else {
+        _classeError = null;
+      }
 
       if (_diagnosticoPrevio == null) {
         _diagnosticoPrevioError = 'Por favor, indique se há diagnóstico prévio';
@@ -276,11 +366,29 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
     });
 
     try {
-      final apiService = ApiService();
-
       final generoAPI = _generoSelecionado == 'Masculino' ? 'Male' : 'Female';
 
-      final response = await apiService.registerChild(
+      String? entityId;
+      if (_escolaSelecionada != null) {
+        final escola = _escolas.firstWhere(
+          (e) => e['name'] == _escolaSelecionada,
+          orElse: () => {},
+        );
+        entityId = escola['id'];
+        debugPrint('🏫 Escola: $_escolaSelecionada -> ID: $entityId');
+      }
+
+      String? gradeId;
+      if (_classeSelecionada != null) {
+        final classe = _classes.firstWhere(
+          (c) => c['name'] == _classeSelecionada,
+          orElse: () => {},
+        );
+        gradeId = classe['id'];
+        debugPrint('📚 Classe: $_classeSelecionada -> ID: $gradeId');
+      }
+
+      final response = await _apiService.registerChild(
         fullName: _nomeController.text,
         dateOfBirth: _converterDataParaAPI(_dataNascimentoController.text),
         gender: generoAPI,
@@ -289,7 +397,8 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         district: null,
         address: null,
         phone: null,
-        entityId: null,
+        entityId: entityId,
+        gradeId: gradeId,
         gradeLevel: _classeSelecionada,
         hasPriorDiagnosis: _diagnosticoPrevio == 'Sim',
         priorDiagnosisDescription: _isDiagnosticoDescricaoRequired()
@@ -306,8 +415,8 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
           nome: personData['full_name'] ?? _nomeController.text,
           status: 'Registado',
           statusColor: Colors.green,
-          ultimaAtualizacao: _formatarUltimaAtualizacao(),
-          id: childData['id'] ?? '', // ← ADICIONAR O ID AQUI
+          ultimaAtualizacao: 'agora mesmo',
+          id: childData['id'] ?? '',
         );
 
         if (mounted) {
@@ -449,33 +558,10 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      _buildTextField(
-                        label: 'Escola',
-                        hint: 'Nome da escola onde estuda (opcional)',
-                        controller: _escolaController,
-                        focusNode: _escolaFocusNode,
-                        isFocused: _isEscolaFocused,
-                        error: _escolaError,
-                        icon: Icons.school_outlined,
-                        required: false,
-                      ),
+                      _buildEscolaField(),
                       const SizedBox(height: 16),
 
-                      _buildDropdownField(
-                        label: 'Classe',
-                        value: _classeSelecionada,
-                        hint: 'Selecione a classe (opcional)',
-                        items: _classes,
-                        onChanged: (value) {
-                          setState(() {
-                            _classeSelecionada = value;
-                            if (_classeError != null) _classeError = null;
-                          });
-                        },
-                        error: _classeError,
-                        icon: Icons.class_outlined,
-                        required: false,
-                      ),
+                      _buildClasseField(),
                       const SizedBox(height: 16),
 
                       _buildDropdownField(
@@ -949,6 +1035,237 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
             padding: const EdgeInsets.only(top: 4, left: 8),
             child: Text(
               error,
+              style: const TextStyle(color: Colors.red, fontSize: 10),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildEscolaField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Escola',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFF333333),
+              ),
+            ),
+            Text(
+              ' *',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Colors.red,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Container(
+          width: double.infinity,
+          height: 44,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: _escolaError != null ? Colors.red : Colors.grey[300]!,
+              width: 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(
+                  Icons.school_outlined,
+                  size: 18,
+                  color: Colors.grey[500],
+                ),
+              ),
+              Expanded(
+                child: _isLoadingEscolas
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: _escolaSelecionada,
+                          isExpanded: true,
+                          hint: Text(
+                            _erroEscolas != null
+                                ? _erroEscolas!
+                                : 'Selecione a escola',
+                            style: TextStyle(
+                              color: _erroEscolas != null
+                                  ? Colors.red
+                                  : Colors.grey[400],
+                              fontSize: 12,
+                            ),
+                          ),
+                          items: _escolas.map((escola) {
+                            return DropdownMenuItem<String>(
+                              value: escola['name'],
+                              child: Text(
+                                escola['name'],
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  color: Colors.black,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: _escolas.isEmpty
+                              ? null
+                              : (value) {
+                                  setState(() {
+                                    _escolaSelecionada = value;
+                                    if (_escolaError != null)
+                                      _escolaError = null;
+                                  });
+                                },
+                          icon: const Icon(
+                            Icons.arrow_drop_down,
+                            color: Colors.grey,
+                          ),
+                          iconSize: 24,
+                          padding: const EdgeInsets.symmetric(horizontal: 0),
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+        if (_escolaError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 8),
+            child: Text(
+              _escolaError!,
+              style: const TextStyle(color: Colors.red, fontSize: 10),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildClasseField() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Classe',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: const Color(0xFF333333),
+              ),
+            ),
+            Text(
+              ' *',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Colors.red,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Container(
+          width: double.infinity,
+          height: 44,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: _classeError != null ? Colors.red : Colors.grey[300]!,
+              width: 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(
+                  Icons.class_outlined,
+                  size: 18,
+                  color: Colors.grey[500],
+                ),
+              ),
+              Expanded(
+                child: _isLoadingClasses
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: _classeSelecionada,
+                          isExpanded: true,
+                          hint: Text(
+                            _erroClasses != null
+                                ? _erroClasses!
+                                : 'Selecione a classe',
+                            style: TextStyle(
+                              color: _erroClasses != null
+                                  ? Colors.red
+                                  : Colors.grey[400],
+                              fontSize: 12,
+                            ),
+                          ),
+                          items: _classes.map((classe) {
+                            return DropdownMenuItem<String>(
+                              value: classe['name'],
+                              child: Text(
+                                classe['name'],
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  color: Colors.black,
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: _classes.isEmpty
+                              ? null
+                              : (value) {
+                                  setState(() {
+                                    _classeSelecionada = value;
+                                    if (_classeError != null)
+                                      _classeError = null;
+                                  });
+                                },
+                          icon: const Icon(
+                            Icons.arrow_drop_down,
+                            color: Colors.grey,
+                          ),
+                          iconSize: 24,
+                          padding: const EdgeInsets.symmetric(horizontal: 0),
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ),
+        if (_classeError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 8),
+            child: Text(
+              _classeError!,
               style: const TextStyle(color: Colors.red, fontSize: 10),
             ),
           ),

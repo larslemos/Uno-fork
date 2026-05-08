@@ -1,10 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:uno/mensagens%20chat/buscar_usuarios_screen.dart';
+import 'package:uno/mensagens%20chat/chat_requests_screen.dart';
 import 'package:uno/messages/hat_messages_screen.dart';
+
 import 'package:uno/services/chat_service.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
-import 'package:uno/core/api/api_service.dart';
 
 class MensagensScreen extends StatefulWidget {
   const MensagensScreen({super.key});
@@ -15,16 +17,15 @@ class MensagensScreen extends StatefulWidget {
 
 class _MensagensScreenState extends State<MensagensScreen> {
   final ChatService _chatService = ChatService();
-  final ApiService _apiService = ApiService();
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  bool _isLoading = true;
-  bool _chatInitialized = false;
+  bool _isChatReady = false;
+  bool _isWaiting = true;
 
   @override
   void initState() {
     super.initState();
-    _inicializarChat();
+    _initializeScreen();
   }
 
   @override
@@ -33,48 +34,32 @@ class _MensagensScreenState extends State<MensagensScreen> {
     super.dispose();
   }
 
-  Future<void> _inicializarChat() async {
-    try {
+  Future<void> _initializeScreen() async {
+    setState(() {
+      _isWaiting = true;
+    });
+
+    // Aguardar o chat estar inicializado (já deve estar, mas esperamos)
+    final isReady = await _chatService.waitForInitialization();
+
+    if (mounted) {
       setState(() {
-        _isLoading = true;
+        _isChatReady = isReady;
+        _isWaiting = false;
       });
 
-      // Buscar ID do usuário do seu backend
-      final userData = await _apiService.getUserData();
-      final backendUserId = userData?['user']?['id'];
-
-      debugPrint('🔍 MensagensScreen: backendUserId = $backendUserId');
-
-      if (backendUserId != null && backendUserId.isNotEmpty) {
-        // Inicializar o chat com o ID do backend
-        final initialized = await _chatService.init(backendUserId);
-
-        if (initialized) {
-          debugPrint('✅ ChatService inicializado com sucesso');
-          setState(() {
-            _chatInitialized = true;
-            _isLoading = false;
-          });
-        } else {
-          debugPrint('❌ Falha ao inicializar ChatService');
-          setState(() {
-            _chatInitialized = false;
-            _isLoading = false;
-          });
-        }
+      if (!isReady) {
+        debugPrint('❌ ChatService não ficou pronto após aguardar');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Erro ao inicializar chat. Reinicie o aplicativo.'),
+            backgroundColor: Colors.red,
+            duration: Duration(seconds: 3),
+          ),
+        );
       } else {
-        debugPrint('⚠️ Usuário não autenticado no backend');
-        setState(() {
-          _chatInitialized = false;
-          _isLoading = false;
-        });
+        debugPrint('✅ ChatService pronto no MensagensScreen');
       }
-    } catch (e) {
-      debugPrint('❌ Erro ao inicializar chat: $e');
-      setState(() {
-        _chatInitialized = false;
-        _isLoading = false;
-      });
     }
   }
 
@@ -82,6 +67,62 @@ class _MensagensScreenState extends State<MensagensScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color.fromARGB(255, 251, 247, 239),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        actions: [
+          if (_isChatReady)
+            StreamBuilder(
+              stream: _chatService.getPendingChatRequests(),
+              builder: (context, snapshot) {
+                final count = snapshot.hasData ? snapshot.data!.docs.length : 0;
+                return Stack(
+                  children: [
+                    IconButton(
+                      icon: const Icon(
+                        Icons.person_add,
+                        color: Color(0xFF1F294E),
+                      ),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const ChatRequestsScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    if (count > 0)
+                      Positioned(
+                        right: 8,
+                        top: 8,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: const BoxDecoration(
+                            color: Colors.red,
+                            shape: BoxShape.circle,
+                          ),
+                          constraints: const BoxConstraints(
+                            minWidth: 12,
+                            minHeight: 12,
+                          ),
+                          child: Text(
+                            '$count',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 8,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -105,17 +146,38 @@ class _MensagensScreenState extends State<MensagensScreen> {
           ),
         ),
       ),
+      floatingActionButton: _isChatReady
+          ? FloatingActionButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const SearchUsersScreen(),
+                  ),
+                );
+              },
+              backgroundColor: const Color(0xFF1F294E),
+              child: const Icon(Icons.chat, color: Colors.white),
+            )
+          : null,
     );
   }
 
   Widget _buildBody() {
-    if (_isLoading) {
+    if (_isWaiting) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFF1F294E)),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(color: Color(0xFF1F294E)),
+            SizedBox(height: 16),
+            Text('Inicializando chat...'),
+          ],
+        ),
       );
     }
 
-    if (!_chatInitialized) {
+    if (!_isChatReady) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -132,12 +194,12 @@ class _MensagensScreenState extends State<MensagensScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Tente novamente mais tarde',
+              'Tente reiniciar o aplicativo',
               style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[500]),
             ),
             const SizedBox(height: 20),
             ElevatedButton(
-              onPressed: _inicializarChat,
+              onPressed: _initializeScreen,
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF1F294E),
                 shape: RoundedRectangleBorder(
@@ -171,17 +233,6 @@ class _MensagensScreenState extends State<MensagensScreen> {
                   'Erro: ${snapshot.error}',
                   style: GoogleFonts.poppins(fontSize: 14, color: Colors.red),
                   textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 20),
-                ElevatedButton(
-                  onPressed: _inicializarChat,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1F294E),
-                  ),
-                  child: Text(
-                    'Tentar novamente',
-                    style: GoogleFonts.poppins(color: Colors.white),
-                  ),
                 ),
               ],
             ),
@@ -270,7 +321,6 @@ class _MensagensScreenState extends State<MensagensScreen> {
         data['participantes_nomes'] as Map<String, dynamic>;
     final currentBackendId = _chatService.getCurrentBackendUserId();
 
-    // Encontrar o nome do outro participante
     String outroNome = 'Usuário';
     for (var entry in participantesNomes.entries) {
       if (entry.key != currentBackendId) {
@@ -281,8 +331,6 @@ class _MensagensScreenState extends State<MensagensScreen> {
 
     final ultimaMensagem = data['ultima_mensagem'] ?? 'Nenhuma mensagem';
     final ultimaAtualizacao = data['ultima_atualizacao'] as Timestamp?;
-
-    // Formatar horário
     String horario = _chatService.formatTimestamp(ultimaAtualizacao);
 
     return FutureBuilder<int>(
@@ -419,34 +467,9 @@ class _MensagensScreenState extends State<MensagensScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Suas conversas aparecerão aqui',
+            'Inicie uma nova conversa clicando no botão +',
             style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[500]),
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton.icon(
-            onPressed: () {
-              // TODO: Implementar criar nova conversa
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Em breve: iniciar nova conversa'),
-                  duration: Duration(seconds: 2),
-                ),
-              );
-            },
-            icon: const Icon(Icons.add, color: Colors.white),
-            label: Text(
-              'Nova conversa',
-              style: GoogleFonts.poppins(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1F294E),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
+            textAlign: TextAlign.center,
           ),
         ],
       ),

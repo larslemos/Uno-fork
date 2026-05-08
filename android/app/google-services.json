@@ -7,6 +7,25 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:365652188103:android:f8af822ab19548e9a197e2",
+        "android_client_info": {
+          "package_name": "com.dondzalandia.plasir"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDOMV2Poc_XXBFENxLwloifyzPCQ8UlQy4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:365652188103:android:1dc682e90ad192b8a197e2",
         "android_client_info": {
           "package_name": "com.example.uno"

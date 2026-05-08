@@ -59,7 +59,7 @@ class ApiService {
 
   // ==================== AUTH ENDPOINTS ====================
 
-  /// Login do utilizador - VERSÃO CORRIGIDA
+  /// Login do utilizador
   Future<Map<String, dynamic>> login({
     required String identifier,
     required String password,
@@ -70,12 +70,7 @@ class ApiService {
     );
 
     final headers = await _getHeaders();
-    debugPrint('📡 Headers: $headers');
-
-    // Corpo correto conforme documentação
     final body = {'identifier': identifier, 'password': password};
-
-    debugPrint('📡 Request body: $body');
 
     final response = await _client
         .post(
@@ -86,7 +81,6 @@ class ApiService {
         .timeout(const Duration(seconds: 30));
 
     debugPrint('📡 Response status: ${response.statusCode}');
-    debugPrint('📡 Response body: ${response.body}');
 
     final result = _handleResponse(response);
 
@@ -104,8 +98,7 @@ class ApiService {
     return result;
   }
 
-  /// Registo de Guardian - VERSÃO CORRIGIDA (sem device_name e device_type)
-  /// /// Registo de Guardian - VERSÃO CORRIGIDA (sem campos extras)
+  /// Registo de Guardian
   Future<Map<String, dynamic>> registerGuardian({
     required String fullName,
     required String email,
@@ -137,8 +130,6 @@ class ApiService {
       if (relationship != null) 'relationship': relationship,
     };
 
-    debugPrint('📡 Request body: $body');
-
     final response = await _client
         .post(
           Uri.parse('$_baseUrl/api/auth/mobile/register-guardian'),
@@ -146,9 +137,6 @@ class ApiService {
           body: jsonEncode(body),
         )
         .timeout(const Duration(seconds: 30));
-
-    debugPrint('📡 Response status: ${response.statusCode}');
-    debugPrint('📡 Response body: ${response.body}');
 
     final result = _handleResponse(response);
 
@@ -182,13 +170,10 @@ class ApiService {
   Future<Map<String, dynamic>> getMe() async {
     debugPrint('📡 API: GET $_baseUrl/api/auth/me');
     final headers = await _getHeaders(requiresAuth: true);
-    debugPrint('📡 Headers: ${headers.keys}');
 
     final response = await _client
         .get(Uri.parse('$_baseUrl/api/auth/me'), headers: headers)
         .timeout(const Duration(seconds: 30));
-
-    debugPrint('📡 getMe response status: ${response.statusCode}');
 
     final result = _handleResponse(response);
 
@@ -199,7 +184,7 @@ class ApiService {
     return result;
   }
 
-  /// Esqueci a password - enviar email
+  /// Esqueci a password
   Future<void> forgotPassword({required String email}) async {
     debugPrint('📡 API: POST $_baseUrl/api/auth/forgot-password');
 
@@ -275,7 +260,6 @@ class ApiService {
 
   // ==================== GUARDIAN: CHILDREN ====================
 
-  /// Listar crianças do guardian
   Future<Map<String, dynamic>> getMyChildren() async {
     debugPrint('📡 API: GET $_baseUrl/api/guardian/my-children');
     final headers = await _getHeaders(requiresAuth: true);
@@ -287,7 +271,6 @@ class ApiService {
     return _handleResponse(response);
   }
 
-  /// Detalhe de uma criança
   Future<Map<String, dynamic>> getChildDetails(String childId) async {
     debugPrint('📡 API: GET $_baseUrl/api/guardian/children/$childId');
     final headers = await _getHeaders(requiresAuth: true);
@@ -302,7 +285,6 @@ class ApiService {
     return _handleResponse(response);
   }
 
-  /// Registar nova criança
   Future<Map<String, dynamic>> registerChild({
     required String fullName,
     required String dateOfBirth,
@@ -357,7 +339,6 @@ class ApiService {
     return _handleResponse(response);
   }
 
-  /// Listar escolas disponíveis
   Future<Map<String, dynamic>> getSchools() async {
     debugPrint('📡 API: GET $_baseUrl/api/guardian/schools');
     final headers = await _getHeaders(requiresAuth: true);
@@ -369,7 +350,6 @@ class ApiService {
     return _handleResponse(response);
   }
 
-  /// Listar classes disponíveis
   Future<Map<String, dynamic>> getGrades() async {
     debugPrint('📡 API: GET $_baseUrl/api/guardian/grades');
     final headers = await _getHeaders(requiresAuth: true);
@@ -469,126 +449,301 @@ class ApiService {
     return _handleResponse(response);
   }
 
-  // ==================== UTILITÁRIOS ====================
+  // ==================== GUARDIAN TRIAGE ENDPOINTS (NESTED STRUCTURE) ====================
 
-  Future<void> saveToken(String token) async {
-    debugPrint('💾 Salvando token no secure storage...');
-    await _secureStorage.write(key: _tokenKey, value: token);
-    _cachedToken = token;
-    debugPrint('✅ Token salvo com sucesso');
-  }
+  /// Submeter historial escolar (Secção I) - Formato correto com objeto aninhado
+  Future<Map<String, dynamic>> submitSchoolHistory({
+    required String childId,
+    required String hasRegularAttendance,
+    required String hasGradeRetention,
+    required String frequentouEscolaAnterior,
+    String? homeLanguage,
+    String? distanceHomeSchool,
+  }) async {
+    final headers = await _getHeaders(requiresAuth: true);
 
-  Future<String?> getToken() async {
-    if (_cachedToken != null) {
-      return _cachedToken;
-    }
-    _cachedToken = await _secureStorage.read(key: _tokenKey);
-    debugPrint(
-      '🔑 Token lido: ${_cachedToken != null ? "ENCONTRADO" : "NÃO ENCONTRADO"}',
+    final body = {
+      'child_id': childId,
+      'school_history': {
+        'has_regular_attendance': hasRegularAttendance,
+        'has_grade_retention': hasGradeRetention,
+        'frequentou_escola_anterior': frequentouEscolaAnterior,
+        if (homeLanguage != null) 'home_language': homeLanguage,
+        if (distanceHomeSchool != null)
+          'distance_home_school': distanceHomeSchool,
+      },
+    };
+
+    debugPrint('📡 API: POST $_baseUrl/api/guardian/school-history');
+    debugPrint('📡 Body: $body');
+
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/guardian/school-history'),
+      headers: headers,
+      body: jsonEncode(body),
     );
-    return _cachedToken;
+
+    return _handleResponse(response);
   }
 
-  Future<void> saveUserData(Map<String, dynamic> userData) async {
-    await _secureStorage.write(key: _userKey, value: jsonEncode(userData));
+  /// Submeter secção de visão (Secção II) - Formato com objeto aninhado
+  Future<Map<String, dynamic>> submitVision({
+    required String childId,
+    String? dificuldadeGeral,
+    String? usaAuxilio,
+    String? tipoAuxilioVisual,
+    String? identificaExpressoesFaciais,
+    String? interpretaSimbolosEscolares,
+  }) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final body = {
+      'child_id': childId,
+      'vision': {
+        if (dificuldadeGeral != null) 'dificuldade_geral': dificuldadeGeral,
+        if (usaAuxilio != null) 'usa_auxilio': usaAuxilio,
+        if (tipoAuxilioVisual != null) 'tipo_auxilio_visual': tipoAuxilioVisual,
+        if (identificaExpressoesFaciais != null)
+          'identifica_expressoes_faciais': identificaExpressoesFaciais,
+        if (interpretaSimbolosEscolares != null)
+          'interpreta_simbolos_escolares': interpretaSimbolosEscolares,
+      },
+    };
+
+    debugPrint('📡 API: POST $_baseUrl/api/guardian/vision');
+    debugPrint('📡 Body: $body');
+
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/guardian/vision'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+
+    return _handleResponse(response);
   }
 
-  Future<Map<String, dynamic>?> getUserData() async {
-    final data = await _secureStorage.read(key: _userKey);
-    if (data != null && data.isNotEmpty) {
-      return jsonDecode(data) as Map<String, dynamic>;
-    }
-    return null;
-  }
+  // api_service.dart - ADICIONAR ESTE MÉTODO
 
-  Future<void> clearAllData() async {
-    debugPrint('🧹 Limpando todos os dados');
-    await _secureStorage.delete(key: _tokenKey);
-    await _secureStorage.delete(key: _userKey);
-    _cachedToken = null;
-    debugPrint('✅ Dados limpos');
-  }
-
-  Future<bool> isAuthenticated() async {
-    final token = await getToken();
-    return token != null && token.isNotEmpty;
-  }
-
-  /// Testar se a chave de API está configurada e funciona
-  Future<bool> testApiKey() async {
+  /// Buscar usuário por ID do backend
+  Future<Map<String, dynamic>?> getUserById(String userId) async {
     try {
-      debugPrint('🧪 Testando API Key...');
-      final headers = await _getHeaders();
-      debugPrint('🧪 Headers: $headers');
+      final headers = await _getHeaders(requiresAuth: true);
 
       final response = await _client
-          .get(Uri.parse('$_baseUrl/api/health'), headers: headers)
-          .timeout(const Duration(seconds: 10));
+          .get(Uri.parse('$_baseUrl/api/users/$userId'), headers: headers)
+          .timeout(const Duration(seconds: 30));
 
-      debugPrint('🧪 Status: ${response.statusCode}');
-      debugPrint('🧪 Body: ${response.body}');
-
-      return response.statusCode != 401 && response.statusCode != 403;
+      final result = _handleResponse(response);
+      return result['data'];
     } catch (e) {
-      debugPrint('🧪 ERRO ao testar: $e');
-      return false;
+      debugPrint('❌ Erro ao buscar usuário: $e');
+      return null;
     }
   }
 
-  /// Tratamento de respostas HTTP
-  Map<String, dynamic> _handleResponse(http.Response response) {
-    debugPrint('📡 _handleResponse: Status ${response.statusCode}');
+  /// Buscar todos os usuários (exceto o atual)
+  Future<List<Map<String, dynamic>>> searchUsers(String query) async {
+    try {
+      final headers = await _getHeaders(requiresAuth: true);
+      final response = await _client
+          .get(
+            Uri.parse('$_baseUrl/api/users/search?q=$query'),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 30));
 
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      debugPrint('✅ Resposta de sucesso');
-      return jsonDecode(response.body);
-    } else if (response.statusCode == 401) {
-      debugPrint('⚠️ 401 - Credenciais inválidas ou token expirado');
-      _onTokenExpired?.call();
-      throw TokenExpiredException(
-        'Sessão expirada. Faça login novamente.',
-        statusCode: 401,
-      );
-    } else if (response.statusCode == 403) {
-      debugPrint('⚠️ 403 - Sem permissão');
-      throw ApiException(
-        'Sem permissão para aceder a este recurso.',
-        statusCode: 403,
-      );
-    } else if (response.statusCode == 404) {
-      debugPrint('⚠️ 404 - Recurso não encontrado');
-      throw ApiException('Recurso não encontrado.', statusCode: 404);
-    } else if (response.statusCode == 419) {
-      debugPrint('⚠️⚠️⚠️ ERRO 419 - CSRF Token Mismatch');
-      debugPrint(
-        '📦 Isso indica que uma rota web foi chamada em vez da rota mobile',
-      );
-      throw ApiException(
-        'Erro de autenticação. Tente novamente.',
-        statusCode: 419,
-      );
-    } else if (response.statusCode == 422) {
-      debugPrint('⚠️ 422 - Erro de validação');
-      final body = jsonDecode(response.body);
-      final errors = body['errors'] ?? {};
-      throw ValidationException('Erro de validação', errors: errors);
-    } else if (response.statusCode == 429) {
-      debugPrint('⚠️ 429 - Muitas requisições');
-      throw ApiException(
-        'Muitas requisições. Aguarde um momento.',
-        statusCode: 429,
-      );
-    } else {
-      debugPrint('❌ Erro não tratado: ${response.statusCode}');
-      throw ApiException(
-        'Erro na requisição: ${response.statusCode}',
-        statusCode: response.statusCode,
-      );
+      final result = _handleResponse(response);
+      return List<Map<String, dynamic>>.from(result['data'] ?? []);
+    } catch (e) {
+      debugPrint('❌ Erro ao buscar usuários: $e');
+      return [];
     }
   }
 
-  void dispose() {
-    _client.close();
+  /// Submeter secção de audição (Secção III) - Formato com objeto aninhado
+  Future<Map<String, dynamic>> submitHearing({
+    required String childId,
+    String? dificuldade,
+    String? usaAparelho,
+    String? leituraLabial,
+    String? repeticaoParaCompreender,
+  }) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final body = {
+      'child_id': childId,
+      'hearing': {
+        if (dificuldade != null) 'dificuldade': dificuldade,
+        if (usaAparelho != null) 'usa_aparelho': usaAparelho,
+        if (leituraLabial != null) 'leitura_labial': leituraLabial,
+        if (repeticaoParaCompreender != null)
+          'repeticao_para_compreender': repeticaoParaCompreender,
+      },
+    };
+
+    debugPrint('📡 API: POST $_baseUrl/api/guardian/hearing');
+    debugPrint('📡 Body: $body');
+
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/guardian/hearing'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+
+    return _handleResponse(response);
+  }
+
+  /// Submeter secção de mobilidade (Secção IV) - Formato com objeto aninhado
+  Future<Map<String, dynamic>> submitMobility({
+    required String childId,
+    String? mobEntry,
+    String? dificuldadeEscadas,
+    String? usaDispositivo,
+    String? motricidadeFina,
+    String? mobEvitaTarefas,
+  }) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final body = {
+      'child_id': childId,
+      'mobility': {
+        if (mobEntry != null) 'mob_entry': mobEntry,
+        if (dificuldadeEscadas != null)
+          'dificuldade_escadas': dificuldadeEscadas,
+        if (usaDispositivo != null) 'usa_dispositivo': usaDispositivo,
+        if (motricidadeFina != null) 'motricidade_fina': motricidadeFina,
+        if (mobEvitaTarefas != null) 'mob_evita_tarefas': mobEvitaTarefas,
+      },
+    };
+
+    debugPrint('📡 API: POST $_baseUrl/api/guardian/mobility');
+    debugPrint('📡 Body: $body');
+
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/guardian/mobility'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+
+    return _handleResponse(response);
+  }
+
+  /// Submeter secção de cognição (Secção V) - Formato com objeto aninhado
+  Future<Map<String, dynamic>> submitCognition({
+    required String childId,
+    String? cogEntry,
+    String? cogAEntry,
+    String? dificuldadeConcentracao,
+    String? cogBEntry,
+    String? cogCEntry,
+    String? leituraFluente,
+  }) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final body = {
+      'child_id': childId,
+      'cognition': {
+        if (cogEntry != null) 'cog_entry': cogEntry,
+        if (cogAEntry != null) 'cog_a_entry': cogAEntry,
+        if (dificuldadeConcentracao != null)
+          'dificuldade_concentracao': dificuldadeConcentracao,
+        if (cogBEntry != null) 'cog_b_entry': cogBEntry,
+        if (cogCEntry != null) 'cog_c_entry': cogCEntry,
+        if (leituraFluente != null) 'leitura_fluente': leituraFluente,
+      },
+    };
+
+    debugPrint('📡 API: POST $_baseUrl/api/guardian/cognition');
+    debugPrint('📡 Body: $body');
+
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/guardian/cognition'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+
+    return _handleResponse(response);
+  }
+
+  /// Submeter secção de comunicação (Secção VI) - Formato com objeto aninhado
+  Future<Map<String, dynamic>> submitCommunication({
+    required String childId,
+    String? comEntry,
+    String? comAEntry,
+    String? dificuldadeExpressaoOral,
+    String? comBEntry,
+    String? comCEntry,
+    String? usaLinguagemAlternativa,
+    String? linguagemAlternativa,
+  }) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final body = {
+      'child_id': childId,
+      'communication': {
+        if (comEntry != null) 'com_entry': comEntry,
+        if (comAEntry != null) 'com_a_entry': comAEntry,
+        if (dificuldadeExpressaoOral != null)
+          'dificuldade_expressao_oral': dificuldadeExpressaoOral,
+        if (comBEntry != null) 'com_b_entry': comBEntry,
+        if (comCEntry != null) 'com_c_entry': comCEntry,
+        if (usaLinguagemAlternativa != null)
+          'usa_linguagem_alternativa': usaLinguagemAlternativa,
+        if (linguagemAlternativa != null)
+          'linguagem_alternativa': linguagemAlternativa,
+      },
+    };
+
+    debugPrint('📡 API: POST $_baseUrl/api/guardian/communication');
+    debugPrint('📡 Body: $body');
+
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/guardian/communication'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+
+    return _handleResponse(response);
+  }
+
+  /// Submeter secção de autonomia (Secção VII) - Formato com objeto aninhado
+  Future<Map<String, dynamic>> submitAutonomy({
+    required String childId,
+    String? autEntry,
+    String? dificuldadeAutocuidado,
+    String? autonomiaAlimentacao,
+    String? autocuidadoHigiene,
+    String? usaApoioAutocuidado,
+    String? sinaisRegressao,
+  }) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final body = {
+      'child_id': childId,
+      'autonomy': {
+        if (autEntry != null) 'aut_entry': autEntry,
+        if (dificuldadeAutocuidado != null)
+          'dificuldade_autocuidado': dificuldadeAutocuidado,
+        if (autonomiaAlimentacao != null)
+          'autonomia_alimentacao': autonomiaAlimentacao,
+        if (autocuidadoHigiene != null)
+          'autocuidado_higiene': autocuidadoHigiene,
+        if (usaApoioAutocuidado != null)
+          'usa_apoio_autocuidado': usaApoioAutocuidado,
+        if (sinaisRegressao != null) 'sinais_regressao': sinaisRegressao,
+      },
+    };
+
+    debugPrint('📡 API: POST $_baseUrl/api/guardian/autonomy');
+    debugPrint('📡 Body: $body');
+
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/guardian/autonomy'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+
+    return _handleResponse(response);
   }
 
   // ==================== TRIAGEM (WGSS) ENDPOINTS ====================
@@ -712,210 +867,6 @@ class ApiService {
       Uri.parse('$_baseUrl/api/screening/triages/dashboard'),
       headers: headers,
     );
-    return _handleResponse(response);
-  }
-
-  // ==================== GUARDIAN: TRIAGEM (WGSS) ====================
-
-  Future<Map<String, dynamic>> submitSchoolHistory({
-    required String childId,
-    required String hasRegularAttendance,
-    required String hasGradeRetention,
-    required String frequentouEscolaAnterior,
-    String? homeLanguage,
-    String? distanceHomeSchool,
-  }) async {
-    final headers = await _getHeaders(requiresAuth: true);
-
-    final response = await _client.post(
-      Uri.parse('$_baseUrl/api/guardian/school-history'),
-      headers: headers,
-      body: jsonEncode({
-        'child_id': childId,
-        'has_regular_attendance': hasRegularAttendance,
-        'has_grade_retention': hasGradeRetention,
-        'frequentou_escola_anterior': frequentouEscolaAnterior,
-        if (homeLanguage != null) 'home_language': homeLanguage,
-        if (distanceHomeSchool != null)
-          'distance_home_school': distanceHomeSchool,
-      }),
-    );
-
-    return _handleResponse(response);
-  }
-
-  Future<Map<String, dynamic>> submitVision({
-    required String childId,
-    String? dificuldadeGeral,
-    String? usaAuxilio,
-    String? tipoAuxilioVisual,
-    String? identificaExpressoesFaciais,
-    String? interpretaSimbolosEscolares,
-  }) async {
-    final headers = await _getHeaders(requiresAuth: true);
-
-    final body = <String, dynamic>{'child_id': childId};
-    if (dificuldadeGeral != null) body['dificuldade_geral'] = dificuldadeGeral;
-    if (usaAuxilio != null) body['usa_auxilio'] = usaAuxilio;
-    if (tipoAuxilioVisual != null)
-      body['tipo_auxilio_visual'] = tipoAuxilioVisual;
-    if (identificaExpressoesFaciais != null)
-      body['identifica_expressoes_faciais'] = identificaExpressoesFaciais;
-    if (interpretaSimbolosEscolares != null)
-      body['interpreta_simbolos_escolares'] = interpretaSimbolosEscolares;
-
-    final response = await _client.post(
-      Uri.parse('$_baseUrl/api/guardian/vision'),
-      headers: headers,
-      body: jsonEncode(body),
-    );
-
-    return _handleResponse(response);
-  }
-
-  Future<Map<String, dynamic>> submitHearing({
-    required String childId,
-    String? dificuldade,
-    String? usaAparelho,
-    String? leituraLabial,
-    String? repeticaoParaCompreender,
-  }) async {
-    final headers = await _getHeaders(requiresAuth: true);
-
-    final body = <String, dynamic>{'child_id': childId};
-    if (dificuldade != null) body['dificuldade'] = dificuldade;
-    if (usaAparelho != null) body['usa_aparelho'] = usaAparelho;
-    if (leituraLabial != null) body['leitura_labial'] = leituraLabial;
-    if (repeticaoParaCompreender != null)
-      body['repeticao_para_compreender'] = repeticaoParaCompreender;
-
-    final response = await _client.post(
-      Uri.parse('$_baseUrl/api/guardian/hearing'),
-      headers: headers,
-      body: jsonEncode(body),
-    );
-
-    return _handleResponse(response);
-  }
-
-  Future<Map<String, dynamic>> submitMobility({
-    required String childId,
-    String? mobEntry,
-    String? dificuldadeEscadas,
-    String? usaDispositivo,
-    String? motricidadeFina,
-    String? mobEvitaTarefas,
-  }) async {
-    final headers = await _getHeaders(requiresAuth: true);
-
-    final body = <String, dynamic>{'child_id': childId};
-    if (mobEntry != null) body['mob_entry'] = mobEntry;
-    if (dificuldadeEscadas != null)
-      body['dificuldade_escadas'] = dificuldadeEscadas;
-    if (usaDispositivo != null) body['usa_dispositivo'] = usaDispositivo;
-    if (motricidadeFina != null) body['motricidade_fina'] = motricidadeFina;
-    if (mobEvitaTarefas != null) body['mob_evita_tarefas'] = mobEvitaTarefas;
-
-    final response = await _client.post(
-      Uri.parse('$_baseUrl/api/guardian/mobility'),
-      headers: headers,
-      body: jsonEncode(body),
-    );
-
-    return _handleResponse(response);
-  }
-
-  Future<Map<String, dynamic>> submitCognition({
-    required String childId,
-    String? cogEntry,
-    String? cogAEntry,
-    String? dificuldadeConcentracao,
-    String? cogBEntry,
-    String? cogCEntry,
-    String? leituraFluente,
-  }) async {
-    final headers = await _getHeaders(requiresAuth: true);
-
-    final body = <String, dynamic>{'child_id': childId};
-    if (cogEntry != null) body['cog_entry'] = cogEntry;
-    if (cogAEntry != null) body['cog_a_entry'] = cogAEntry;
-    if (dificuldadeConcentracao != null)
-      body['dificuldade_concentracao'] = dificuldadeConcentracao;
-    if (cogBEntry != null) body['cog_b_entry'] = cogBEntry;
-    if (cogCEntry != null) body['cog_c_entry'] = cogCEntry;
-    if (leituraFluente != null) body['leitura_fluente'] = leituraFluente;
-
-    final response = await _client.post(
-      Uri.parse('$_baseUrl/api/guardian/cognition'),
-      headers: headers,
-      body: jsonEncode(body),
-    );
-
-    return _handleResponse(response);
-  }
-
-  Future<Map<String, dynamic>> submitCommunication({
-    required String childId,
-    String? comEntry,
-    String? comAEntry,
-    String? dificuldadeExpressaoOral,
-    String? comBEntry,
-    String? comCEntry,
-    String? usaLinguagemAlternativa,
-    String? linguagemAlternativa,
-  }) async {
-    final headers = await _getHeaders(requiresAuth: true);
-
-    final body = <String, dynamic>{'child_id': childId};
-    if (comEntry != null) body['com_entry'] = comEntry;
-    if (comAEntry != null) body['com_a_entry'] = comAEntry;
-    if (dificuldadeExpressaoOral != null)
-      body['dificuldade_expressao_oral'] = dificuldadeExpressaoOral;
-    if (comBEntry != null) body['com_b_entry'] = comBEntry;
-    if (comCEntry != null) body['com_c_entry'] = comCEntry;
-    if (usaLinguagemAlternativa != null)
-      body['usa_linguagem_alternativa'] = usaLinguagemAlternativa;
-    if (linguagemAlternativa != null)
-      body['linguagem_alternativa'] = linguagemAlternativa;
-
-    final response = await _client.post(
-      Uri.parse('$_baseUrl/api/guardian/communication'),
-      headers: headers,
-      body: jsonEncode(body),
-    );
-
-    return _handleResponse(response);
-  }
-
-  Future<Map<String, dynamic>> submitAutonomy({
-    required String childId,
-    String? autEntry,
-    String? dificuldadeAutocuidado,
-    String? autonomiaAlimentacao,
-    String? autocuidadoHigiene,
-    String? usaApoioAutocuidado,
-    String? sinaisRegressao,
-  }) async {
-    final headers = await _getHeaders(requiresAuth: true);
-
-    final body = <String, dynamic>{'child_id': childId};
-    if (autEntry != null) body['aut_entry'] = autEntry;
-    if (dificuldadeAutocuidado != null)
-      body['dificuldade_autocuidado'] = dificuldadeAutocuidado;
-    if (autonomiaAlimentacao != null)
-      body['autonomia_alimentacao'] = autonomiaAlimentacao;
-    if (autocuidadoHigiene != null)
-      body['autocuidado_higiene'] = autocuidadoHigiene;
-    if (usaApoioAutocuidado != null)
-      body['usa_apoio_autocuidado'] = usaApoioAutocuidado;
-    if (sinaisRegressao != null) body['sinais_regressao'] = sinaisRegressao;
-
-    final response = await _client.post(
-      Uri.parse('$_baseUrl/api/guardian/autonomy'),
-      headers: headers,
-      body: jsonEncode(body),
-    );
-
     return _handleResponse(response);
   }
 
@@ -1056,6 +1007,120 @@ class ApiService {
     ).replace(queryParameters: queryParams);
     final response = await _client.get(uri, headers: headers);
     return _handleResponse(response);
+  }
+
+  // ==================== UTILITÁRIOS ====================
+
+  Future<void> saveToken(String token) async {
+    debugPrint('💾 Salvando token no secure storage...');
+    await _secureStorage.write(key: _tokenKey, value: token);
+    _cachedToken = token;
+    debugPrint('✅ Token salvo com sucesso');
+  }
+
+  Future<String?> getToken() async {
+    if (_cachedToken != null) {
+      return _cachedToken;
+    }
+    _cachedToken = await _secureStorage.read(key: _tokenKey);
+    debugPrint(
+      '🔑 Token lido: ${_cachedToken != null ? "ENCONTRADO" : "NÃO ENCONTRADO"}',
+    );
+    return _cachedToken;
+  }
+
+  Future<void> saveUserData(Map<String, dynamic> userData) async {
+    await _secureStorage.write(key: _userKey, value: jsonEncode(userData));
+  }
+
+  Future<Map<String, dynamic>?> getUserData() async {
+    final data = await _secureStorage.read(key: _userKey);
+    if (data != null && data.isNotEmpty) {
+      return jsonDecode(data) as Map<String, dynamic>;
+    }
+    return null;
+  }
+
+  Future<void> clearAllData() async {
+    debugPrint('🧹 Limpando todos os dados');
+    await _secureStorage.delete(key: _tokenKey);
+    await _secureStorage.delete(key: _userKey);
+    _cachedToken = null;
+    debugPrint('✅ Dados limpos');
+  }
+
+  Future<bool> isAuthenticated() async {
+    final token = await getToken();
+    return token != null && token.isNotEmpty;
+  }
+
+  Future<bool> testApiKey() async {
+    try {
+      debugPrint('🧪 Testando API Key...');
+      final headers = await _getHeaders();
+
+      final response = await _client
+          .get(Uri.parse('$_baseUrl/api/health'), headers: headers)
+          .timeout(const Duration(seconds: 10));
+
+      return response.statusCode != 401 && response.statusCode != 403;
+    } catch (e) {
+      debugPrint('🧪 ERRO ao testar: $e');
+      return false;
+    }
+  }
+
+  /// Tratamento de respostas HTTP
+  Map<String, dynamic> _handleResponse(http.Response response) {
+    debugPrint('📡 _handleResponse: Status ${response.statusCode}');
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      debugPrint('✅ Resposta de sucesso');
+      return jsonDecode(response.body);
+    } else if (response.statusCode == 401) {
+      debugPrint('⚠️ 401 - Credenciais inválidas ou token expirado');
+      _onTokenExpired?.call();
+      throw TokenExpiredException(
+        'Sessão expirada. Faça login novamente.',
+        statusCode: 401,
+      );
+    } else if (response.statusCode == 403) {
+      debugPrint('⚠️ 403 - Sem permissão');
+      throw ApiException(
+        'Sem permissão para aceder a este recurso.',
+        statusCode: 403,
+      );
+    } else if (response.statusCode == 404) {
+      debugPrint('⚠️ 404 - Recurso não encontrado');
+      throw ApiException('Recurso não encontrado.', statusCode: 404);
+    } else if (response.statusCode == 419) {
+      debugPrint('⚠️⚠️⚠️ ERRO 419 - CSRF Token Mismatch');
+      throw ApiException(
+        'Erro de autenticação. Tente novamente.',
+        statusCode: 419,
+      );
+    } else if (response.statusCode == 422) {
+      debugPrint('⚠️ 422 - Erro de validação');
+      final body = jsonDecode(response.body);
+      final errors = body['errors'] ?? {};
+      throw ValidationException('Erro de validação', errors: errors);
+    } else if (response.statusCode == 429) {
+      debugPrint('⚠️ 429 - Muitas requisições');
+      throw ApiException(
+        'Muitas requisições. Aguarde um momento.',
+        statusCode: 429,
+      );
+    } else {
+      debugPrint('❌ Erro não tratado: ${response.statusCode}');
+      throw ApiException(
+        'Erro na requisição: ${response.statusCode}',
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
+  void dispose() {
+    _client.close();
   }
 }
 

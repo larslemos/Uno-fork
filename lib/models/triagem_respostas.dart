@@ -22,11 +22,9 @@ class VisualizarRespostasScreen extends StatefulWidget {
 class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
   final TriagemService _triagemService = TriagemService();
 
-  List<SecaoTriagem> _secoes = [];
-  List<PerguntaTriagem> _todasPerguntas = [];
+  List<PerguntaTriagem> _perguntasRespondidas = [];
   int _currentIndex = 0;
   bool _isLoading = true;
-  String _filtro = 'todas'; // todas, respondidas, nao_respondidas
   String _busca = '';
 
   @override
@@ -37,10 +35,23 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
 
   Future<void> _carregarDados() async {
     try {
-      final secoes = await _triagemService.carregarPerguntas();
+      await _triagemService.carregarPerguntas();
+      await _triagemService.carregarRespostasSalvas(widget.educandoId);
+
+      final secoes = _triagemService.getSecoesPorEducando(widget.educandoId);
+
+      // Filtrar APENAS perguntas que têm resposta
+      final todasPerguntas = <PerguntaTriagem>[];
+      for (var secao in secoes) {
+        for (var pergunta in secao.perguntas) {
+          if (pergunta.temResposta) {
+            todasPerguntas.add(pergunta);
+          }
+        }
+      }
+
       setState(() {
-        _secoes = secoes;
-        _atualizarListaPerguntas();
+        _perguntasRespondidas = todasPerguntas;
         _isLoading = false;
       });
     } catch (e) {
@@ -50,57 +61,30 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
   }
 
   void _atualizarListaPerguntas() {
-    final todas = <PerguntaTriagem>[];
-    for (var secao in _secoes) {
-      for (var pergunta in secao.perguntas) {
-        todas.add(pergunta);
-      }
-    }
+    if (_busca.isEmpty) return;
 
-    var filtradas = todas;
+    final filtradas = _perguntasRespondidas.where((p) {
+      return p.questao.toLowerCase().contains(_busca.toLowerCase()) ||
+          p.codigo.toLowerCase().contains(_busca.toLowerCase());
+    }).toList();
 
-    // Filtrar por status
-    if (_filtro == 'respondidas') {
-      filtradas = filtradas.where((p) => p.temResposta).toList();
-    } else if (_filtro == 'nao_respondidas') {
-      filtradas = filtradas.where((p) => !p.temResposta).toList();
-    }
-
-    // Filtrar por busca
-    if (_busca.isNotEmpty) {
-      filtradas = filtradas
-          .where(
-            (p) =>
-                p.questao.toLowerCase().contains(_busca.toLowerCase()) ||
-                p.codigo.toLowerCase().contains(_busca.toLowerCase()),
-          )
-          .toList();
-    }
-
-    _todasPerguntas = filtradas;
-    _currentIndex = 0;
+    setState(() {
+      _perguntasRespondidas = filtradas;
+      _currentIndex = 0;
+    });
   }
 
-  int get totalPerguntas =>
-      _secoes.fold(0, (sum, s) => sum + s.perguntas.length);
-
-  int get perguntasRespondidas =>
-      _secoes.fold(0, (sum, s) => sum + s.perguntasRespondidas);
-
-  double get percentualConcluido =>
-      totalPerguntas > 0 ? perguntasRespondidas / totalPerguntas : 0.0;
-
-  PerguntaTriagem get _perguntaAtual => _todasPerguntas[_currentIndex];
-
-  SecaoTriagem get _secaoAtual {
-    return _secoes.firstWhere(
-      (s) => s.perguntas.contains(_perguntaAtual),
-      orElse: () => _secoes.first,
-    );
+  void _resetarFiltro() {
+    setState(() {
+      _busca = '';
+    });
+    _carregarDados(); // Recarregar todas as respondidas
   }
+
+  PerguntaTriagem get _perguntaAtual => _perguntasRespondidas[_currentIndex];
 
   void _proximaPergunta() {
-    if (_currentIndex < _todasPerguntas.length - 1) {
+    if (_currentIndex < _perguntasRespondidas.length - 1) {
       setState(() {
         _currentIndex++;
       });
@@ -127,7 +111,7 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          'Respostas da Triagem',
+          'Minhas Respostas',
           style: GoogleFonts.poppins(
             fontSize: 18,
             fontWeight: FontWeight.w600,
@@ -136,17 +120,17 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
         ),
         centerTitle: true,
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(100),
-          child: _buildFiltersAndSearch(),
+          preferredSize: const Size.fromHeight(80),
+          child: _buildSearchBar(),
         ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : _todasPerguntas.isEmpty
+          : _perguntasRespondidas.isEmpty
           ? _buildEmptyState()
           : Column(
               children: [
-                // Indicador de progresso do slideshow
+                // Indicador de progresso
                 Container(
                   margin: const EdgeInsets.all(16),
                   child: Column(
@@ -155,7 +139,7 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Pergunta ${_currentIndex + 1} de ${_todasPerguntas.length}',
+                            'Pergunta ${_currentIndex + 1} de ${_perguntasRespondidas.length}',
                             style: GoogleFonts.poppins(
                               fontSize: 12,
                               color: Colors.grey[600],
@@ -167,21 +151,15 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: _perguntaAtual.temResposta
-                                  ? Colors.green.withOpacity(0.1)
-                                  : Colors.grey.withOpacity(0.1),
+                              color: Colors.green.withOpacity(0.1),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
-                              _perguntaAtual.temResposta
-                                  ? 'Respondida'
-                                  : 'Não respondida',
+                              'Respondida',
                               style: GoogleFonts.poppins(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                color: _perguntaAtual.temResposta
-                                    ? Colors.green
-                                    : Colors.grey,
+                                color: Colors.green,
                               ),
                             ),
                           ),
@@ -189,9 +167,10 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
                       ),
                       const SizedBox(height: 8),
                       LinearProgressIndicator(
-                        value: (_currentIndex + 1) / _todasPerguntas.length,
+                        value:
+                            (_currentIndex + 1) / _perguntasRespondidas.length,
                         backgroundColor: Colors.grey[200],
-                        color: const Color(0xFF5E54A4),
+                        color: Colors.green,
                         minHeight: 4,
                       ),
                     ],
@@ -202,7 +181,7 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
                   child: Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(20),
-                      child: _buildPerguntaCard(_perguntaAtual, _secaoAtual),
+                      child: _buildRespostaCard(_perguntaAtual),
                     ),
                   ),
                 ),
@@ -213,88 +192,56 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
     );
   }
 
-  Widget _buildFiltersAndSearch() {
+  Widget _buildSearchBar() {
     return Padding(
       padding: const EdgeInsets.all(12),
-      child: Column(
-        children: [
-          // Barra de busca
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.grey[100],
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: TextField(
-              onChanged: (value) {
-                setState(() {
-                  _busca = value;
-                  _atualizarListaPerguntas();
-                });
-              },
-              decoration: InputDecoration(
-                hintText: 'Buscar pergunta...',
-                hintStyle: GoogleFonts.poppins(color: Colors.grey[400]),
-                prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                suffixIcon: _busca.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
-                        onPressed: () {
-                          setState(() {
-                            _busca = '';
-                            _atualizarListaPerguntas();
-                          });
-                        },
-                      )
-                    : null,
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              ),
-            ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.grey[100],
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: TextField(
+          onChanged: (value) {
+            setState(() {
+              _busca = value;
+            });
+            if (value.isEmpty) {
+              _carregarDados();
+            } else {
+              _atualizarListaPerguntas();
+            }
+          },
+          decoration: InputDecoration(
+            hintText: 'Buscar nas respostas...',
+            hintStyle: GoogleFonts.poppins(color: Colors.grey[400]),
+            prefixIcon: const Icon(Icons.search, color: Colors.grey),
+            suffixIcon: _busca.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.clear, size: 18),
+                    onPressed: _resetarFiltro,
+                  )
+                : null,
+            border: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
           ),
-          const SizedBox(height: 8),
-          // Filtros
-          Row(
-            children: [
-              _buildFilterChip('Todas', 'todas'),
-              const SizedBox(width: 8),
-              _buildFilterChip('Respondidas', 'respondidas'),
-              const SizedBox(width: 8),
-              _buildFilterChip('Não Respondidas', 'nao_respondidas'),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterChip(String label, String valor) {
-    final isSelected = _filtro == valor;
-    return FilterChip(
-      label: Text(
-        label,
-        style: GoogleFonts.poppins(
-          fontSize: 13,
-          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
         ),
       ),
-      selected: isSelected,
-      onSelected: (selected) {
-        setState(() {
-          _filtro = valor;
-          _atualizarListaPerguntas();
-        });
-      },
-      backgroundColor: Colors.white,
-      selectedColor: const Color(0xFF5E54A4).withOpacity(0.2),
-      checkmarkColor: const Color(0xFF5E54A4),
     );
   }
 
-  Widget _buildPerguntaCard(PerguntaTriagem pergunta, SecaoTriagem secao) {
-    final temResposta = pergunta.temResposta;
-    final resposta = temResposta
-        ? (pergunta.respostaSelecionada ?? pergunta.respostaAberta ?? '')
-        : 'Não respondida';
+  Widget _buildRespostaCard(PerguntaTriagem pergunta) {
+    final resposta =
+        pergunta.respostaSelecionada ?? pergunta.respostaAberta ?? '';
+
+    // Encontrar a secão da pergunta
+    final secoes = _triagemService.getSecoesPorEducando(widget.educandoId);
+    String secaoNome = '';
+    for (var secao in secoes) {
+      if (secao.perguntas.contains(pergunta)) {
+        secaoNome = secao.nome;
+        break;
+      }
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -311,14 +258,12 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Cabeçalho com cores
+          // Cabeçalho
           Container(
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: temResposta ? Colors.green : const Color(0xFF5E54A4),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(24),
-              ),
+            decoration: const BoxDecoration(
+              color: Colors.green,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -354,7 +299,7 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        secao.nome,
+                        secaoNome,
                         style: GoogleFonts.poppins(
                           fontSize: 12,
                           color: Colors.white,
@@ -382,9 +327,8 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Resposta
                 Text(
-                  'RESPOSTA:',
+                  'SUA RESPOSTA:',
                   style: GoogleFonts.poppins(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -397,24 +341,16 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: temResposta
-                        ? Colors.green.withOpacity(0.05)
-                        : Colors.grey[50],
+                    color: Colors.green.withOpacity(0.05),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: temResposta
-                          ? Colors.green.withOpacity(0.2)
-                          : Colors.grey[200]!,
-                    ),
+                    border: Border.all(color: Colors.green.withOpacity(0.2)),
                   ),
                   child: Text(
                     resposta,
                     style: GoogleFonts.poppins(
                       fontSize: 16,
                       fontWeight: FontWeight.w500,
-                      color: temResposta
-                          ? const Color(0xFF1F294E)
-                          : Colors.grey[500],
+                      color: const Color(0xFF1F294E),
                     ),
                   ),
                 ),
@@ -556,7 +492,7 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
           const SizedBox(width: 16),
           Expanded(
             child: ElevatedButton.icon(
-              onPressed: _currentIndex < _todasPerguntas.length - 1
+              onPressed: _currentIndex < _perguntasRespondidas.length - 1
                   ? _proximaPergunta
                   : null,
               icon: const Icon(Icons.chevron_right),
@@ -587,62 +523,23 @@ class _VisualizarRespostasScreenState extends State<VisualizarRespostasScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            _filtro == 'respondidas' ? Icons.assignment_late : Icons.search_off,
-            size: 64,
-            color: Colors.grey[300],
-          ),
+          Icon(Icons.assignment_late, size: 64, color: Colors.grey[300]),
           const SizedBox(height: 16),
           Text(
-            _filtro == 'respondidas'
-                ? 'Nenhuma pergunta respondida ainda'
-                : _busca.isNotEmpty
-                ? 'Nenhuma pergunta encontrada'
-                : 'Nenhuma pergunta não respondida',
-            style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[500]),
-          ),
-          if (_busca.isNotEmpty)
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  _busca = '';
-                  _atualizarListaPerguntas();
-                });
-              },
-              child: const Text('Limpar busca'),
+            'Nenhuma resposta registrada ainda',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.w500,
+              color: Colors.grey[500],
             ),
-        ],
-      ),
-    );
-  }
-
-  void _exportarRespostas() {
-    // Exportar todas as respostas
-    final texto = _triagemService.exportarRespostasParaTexto(
-      widget.educandoNome,
-    );
-
-    // Mostrar diálogo com o texto ou salvar arquivo
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Exportar Respostas'),
-        content: const Text('Funcionalidade em desenvolvimento.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Responda às perguntas da triagem para vê-las aqui',
+            style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[400]),
+            textAlign: TextAlign.center,
           ),
         ],
-      ),
-    );
-  }
-
-  void _compartilharRespostas() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Compartilhamento em desenvolvimento'),
-        backgroundColor: Colors.orange,
       ),
     );
   }

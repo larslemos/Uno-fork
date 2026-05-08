@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:uno/core/api/api_service.dart';
 
 class ChatService {
+  // Singleton pattern
+  static final ChatService _instance = ChatService._internal();
+  factory ChatService() => _instance;
+  ChatService._internal();
+
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final ApiService _apiService = ApiService();
 
-  String? _currentBackendUserId; // ID do usuário vindo do seu backend
+  String? _currentBackendUserId;
   bool _isInitialized = false;
 
   // ============================================================
@@ -17,10 +24,12 @@ class ChatService {
   /// Inicializar o chat com o ID do usuário do backend
   Future<bool> init(String backendUserId) async {
     if (_isInitialized && _currentBackendUserId == backendUserId) {
+      print('✅ ChatService já inicializado para usuário: $backendUserId');
       return true;
     }
 
     try {
+      print('🔄 Inicializando ChatService para: $backendUserId');
       _currentBackendUserId = backendUserId;
 
       // Fazer login anônimo no Firebase
@@ -28,8 +37,7 @@ class ChatService {
       if (_auth.currentUser == null) {
         result = await _auth.signInAnonymously();
       } else {
-        // CORRIGIDO: Usar o usuário atual diretamente
-        result = await _auth.signInAnonymously(); // Firebase já gerencia isso
+        result = await _auth.signInAnonymously();
       }
 
       // Salvar relação entre backend ID e Firebase UID
@@ -46,6 +54,7 @@ class ChatService {
       return true;
     } catch (e) {
       print('❌ Erro ao inicializar ChatService: $e');
+      _isInitialized = false;
       return false;
     }
   }
@@ -58,6 +67,13 @@ class ChatService {
 
   /// Obter Firebase User
   User? getFirebaseUser() => _auth.currentUser;
+
+  /// Resetar inicialização (usar quando fizer logout)
+  void reset() {
+    _currentBackendUserId = null;
+    _isInitialized = false;
+    print('🔄 ChatService resetado');
+  }
 
   // ============================================================
   // CONVERSAS
@@ -89,7 +105,6 @@ class ChatService {
     }
 
     try {
-      // Buscar Firebase UID do outro usuário
       final outroFirebaseUid = await _getFirebaseUidByBackendId(
         outroBackendUserId,
       );
@@ -100,7 +115,6 @@ class ChatService {
 
       final meuFirebaseUid = _auth.currentUser!.uid;
 
-      // Verificar se já existe conversa entre os dois
       final existingConversation = await _checkExistingConversation(
         outroBackendUserId,
       );
@@ -108,11 +122,9 @@ class ChatService {
         return existingConversation;
       }
 
-      // Buscar nome do usuário atual
       final userData = await _apiService.getUserData();
       final meuNome = userData?['person']?['full_name'] ?? 'Eu';
 
-      // Criar nova conversa
       final doc = await _firestore.collection('conversas').add({
         'participantes_backend_ids': [
           _currentBackendUserId,
@@ -220,7 +232,6 @@ class ChatService {
             'tipo': 'texto',
           });
 
-      // Atualizar última mensagem da conversa
       await _firestore.collection('conversas').doc(conversaId).update({
         'ultima_mensagem': texto,
         'ultima_atualizacao': FieldValue.serverTimestamp(),
@@ -436,5 +447,237 @@ class ChatService {
     await clearUserData();
     await _auth.signOut();
     print('🚪 ChatService: logout completo');
+  }
+
+  // ============================================================
+  // BUSCA DE USUÁRIOS E SOLICITAÇÕES
+  // ============================================================
+
+  /// Buscar usuários pelo nome (exceto o próprio)
+  Future<List<Map<String, dynamic>>> searchUsers(String query) async {
+    if (!_isInitialized) {
+      throw Exception('ChatService não inicializado. Chame init() primeiro.');
+    }
+
+    if (query.isEmpty) return [];
+
+    try {
+      final usuariosSnapshot = await _firestore.collection('usuarios').get();
+
+      List<Map<String, dynamic>> resultados = [];
+
+      for (var doc in usuariosSnapshot.docs) {
+        final userData = doc.data();
+        final backendUserId = userData['backend_user_id'];
+
+        if (backendUserId == _currentBackendUserId) continue;
+
+        final userDetails = await _getUserDetailsFromBackend(backendUserId);
+
+        if (userDetails != null) {
+          final nome = userDetails['full_name'] ?? '';
+          if (nome.toLowerCase().contains(query.toLowerCase())) {
+            resultados.add({
+              'backend_user_id': backendUserId,
+              'firebase_uid': doc.id,
+              'nome': nome,
+              'email': userDetails['email'] ?? '',
+              'avatar': userDetails['avatar'] ?? '',
+              'online': userDetails['online'] ?? false,
+            });
+          }
+        }
+      }
+
+      return resultados;
+    } catch (e) {
+      print('❌ Erro ao buscar usuários: $e');
+      return [];
+    }
+  }
+
+  /// Buscar detalhes do usuário no backend
+  Future<Map<String, dynamic>?> _getUserDetailsFromBackend(
+    String backendUserId,
+  ) async {
+    try {
+      final response = await _apiService.getUserById(backendUserId);
+      return response;
+    } catch (e) {
+      print('❌ Erro ao buscar detalhes do usuário: $e');
+      return null;
+    }
+  }
+
+  /// Enviar solicitação de conversa
+  Future<bool> sendChatRequest({
+    required String toBackendUserId,
+    required String toUserNome,
+    required String mensagemInicial,
+  }) async {
+    if (!_isInitialized) {
+      print('❌ ChatService não inicializado ao enviar solicitação');
+      return false;
+    }
+
+    try {
+      final meuFirebaseUid = _auth.currentUser!.uid;
+
+      final toFirebaseUid = await _getFirebaseUidByBackendId(toBackendUserId);
+      if (toFirebaseUid == null) return false;
+
+      final userData = await _apiService.getUserData();
+      final meuNome = userData?['person']?['full_name'] ?? 'Usuário';
+
+      await _firestore.collection('solicitacoes_chat').add({
+        'remetente_backend_id': _currentBackendUserId,
+        'remetente_firebase_uid': meuFirebaseUid,
+        'remetente_nome': meuNome,
+        'destinatario_backend_id': toBackendUserId,
+        'destinatario_firebase_uid': toFirebaseUid,
+        'destinatario_nome': toUserNome,
+        'mensagem_inicial': mensagemInicial,
+        'status': 'pendente',
+        'criado_em': FieldValue.serverTimestamp(),
+        'atualizado_em': FieldValue.serverTimestamp(),
+      });
+
+      return true;
+    } catch (e) {
+      print('❌ Erro ao enviar solicitação: $e');
+      return false;
+    }
+  }
+
+  /// Obter solicitações de chat recebidas (pendentes)
+  Stream<QuerySnapshot> getPendingChatRequests() {
+    if (!_isInitialized) {
+      throw Exception('ChatService não inicializado.');
+    }
+
+    return _firestore
+        .collection('solicitacoes_chat')
+        .where('destinatario_backend_id', isEqualTo: _currentBackendUserId)
+        .where('status', isEqualTo: 'pendente')
+        .orderBy('criado_em', descending: true)
+        .snapshots();
+  }
+
+  /// Obter solicitações de chat enviadas
+  Stream<QuerySnapshot> getSentChatRequests() {
+    if (!_isInitialized) {
+      throw Exception('ChatService não inicializado.');
+    }
+
+    return _firestore
+        .collection('solicitacoes_chat')
+        .where('remetente_backend_id', isEqualTo: _currentBackendUserId)
+        .orderBy('criado_em', descending: true)
+        .snapshots();
+  }
+
+  // chat_service.dart - Adicione este método
+
+  /// Aguardar até que o chat esteja inicializado
+  Future<bool> waitForInitialization({
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    if (_isInitialized) return true;
+
+    print('⏳ Aguardando inicialização do ChatService...');
+
+    final completer = Completer<bool>();
+    Timer? timer;
+
+    // Verificar periodicamente
+    void checkInitialization() {
+      if (_isInitialized && !completer.isCompleted) {
+        timer?.cancel();
+        completer.complete(true);
+      }
+    }
+
+    // Configurar timeout
+    timer = Timer(timeout, () {
+      if (!completer.isCompleted) {
+        completer.complete(false);
+        print('❌ Timeout ao aguardar inicialização do ChatService');
+      }
+    });
+
+    // Verificar a cada 100ms
+    Timer.periodic(const Duration(milliseconds: 100), (Timer periodicTimer) {
+      if (_isInitialized) {
+        periodicTimer.cancel();
+        if (!completer.isCompleted) {
+          timer?.cancel();
+          completer.complete(true);
+        }
+      }
+    });
+
+    return completer.future;
+  }
+
+  /// Aceitar solicitação de chat e criar conversa
+  Future<String?> acceptChatRequest(String solicitacaoId) async {
+    if (!_isInitialized) return null;
+
+    try {
+      final solicitacaoDoc = await _firestore
+          .collection('solicitacoes_chat')
+          .doc(solicitacaoId)
+          .get();
+
+      if (!solicitacaoDoc.exists) return null;
+
+      final data = solicitacaoDoc.data()!;
+
+      await _firestore
+          .collection('solicitacoes_chat')
+          .doc(solicitacaoId)
+          .update({
+            'status': 'aceito',
+            'aceito_em': FieldValue.serverTimestamp(),
+            'atualizado_em': FieldValue.serverTimestamp(),
+          });
+
+      final conversaId = await createConversation(
+        outroBackendUserId: data['remetente_backend_id'],
+        outroUsuarioNome: data['remetente_nome'],
+      );
+
+      if (conversaId != null && data['mensagem_inicial'].isNotEmpty) {
+        await sendMessage(
+          conversaId: conversaId,
+          texto: data['mensagem_inicial'],
+        );
+      }
+
+      return conversaId;
+    } catch (e) {
+      print('❌ Erro ao aceitar solicitação: $e');
+      return null;
+    }
+  }
+
+  /// Recusar solicitação de chat
+  Future<bool> declineChatRequest(String solicitacaoId) async {
+    if (!_isInitialized) return false;
+
+    try {
+      await _firestore
+          .collection('solicitacoes_chat')
+          .doc(solicitacaoId)
+          .update({
+            'status': 'recusado',
+            'recusado_em': FieldValue.serverTimestamp(),
+            'atualizado_em': FieldValue.serverTimestamp(),
+          });
+      return true;
+    } catch (e) {
+      print('❌ Erro ao recusar solicitação: $e');
+      return false;
+    }
   }
 }

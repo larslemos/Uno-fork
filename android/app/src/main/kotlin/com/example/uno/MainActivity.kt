@@ -1,4 +1,4 @@
-package com.example.uno
+package com.dondzalandia.plasir
 
 import io.flutter.embedding.android.FlutterActivity
 

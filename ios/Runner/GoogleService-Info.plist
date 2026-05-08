@@ -9,7 +9,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.example.uno</string>
+	<string>com.dondzalandia.plasir</string>
 	<key>PROJECT_ID</key>
 	<string>plasir-app</string>
 	<key>STORAGE_BUCKET</key>
@@ -25,6 +25,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:365652188103:ios:3d6fe3849280abbba197e2</string>
+	<string>1:365652188103:ios:e7b690841a422456a197e2</string>
 </dict>
 </plist>

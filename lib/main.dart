@@ -21,6 +21,7 @@ void main() async {
   await dotenv.load();
   final deepLinkService = DeepLinkService();
   await deepLinkService.init();
+
   runApp(const MyApp());
 }
 
@@ -67,7 +68,7 @@ class AuthChecker extends StatefulWidget {
 
 class _AuthCheckerState extends State<AuthChecker> {
   final AuthManager _authManager = AuthManager();
-  final ChatService _chatService = ChatService(); // ⭐ ADICIONAR
+  final ChatService _chatService = ChatService();
   bool _isLoading = true;
   bool _isAuthenticated = false;
 
@@ -89,14 +90,25 @@ class _AuthCheckerState extends State<AuthChecker> {
             debugPrint('✅ AuthChecker: Token válido');
 
             // ⭐ INICIALIZAR O CHAT SERVICE COM O ID DO USUÁRIO
-            final backendUserId = userData['user']?['id'];
-            if (backendUserId != null) {
-              final initialized = await _chatService.init(backendUserId);
+            final backendUserId =
+                userData['user']?['id'] ?? userData['person']?['id'];
+
+            if (backendUserId != null && backendUserId.toString().isNotEmpty) {
+              debugPrint('🔄 Inicializando ChatService para: $backendUserId');
+              final initialized = await _chatService.init(
+                backendUserId.toString(),
+              );
+
               if (initialized) {
                 debugPrint('✅ ChatService inicializado com sucesso');
               } else {
                 debugPrint('⚠️ Falha ao inicializar ChatService');
               }
+            } else {
+              debugPrint(
+                '⚠️ AuthChecker: backendUserId não encontrado nos dados do usuário',
+              );
+              debugPrint('📦 userData keys: ${userData.keys}');
             }
 
             _isAuthenticated = true;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:uno/core/api/api_service.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class RelatoriosScreen extends StatefulWidget {
@@ -10,17 +11,137 @@ class RelatoriosScreen extends StatefulWidget {
 }
 
 class _RelatoriosScreenState extends State<RelatoriosScreen> {
-  // Lista de dados (Mock)
-  final List<EducandoRelatorio> _educandos = [
-    EducandoRelatorio(nome: 'Vlad Nguila', ultimaAtualizacao: 'há 2 dias'),
-    EducandoRelatorio(nome: 'Denilson Tech', ultimaAtualizacao: 'há 2 dias'),
-    EducandoRelatorio(nome: 'Maria Silva', ultimaAtualizacao: 'há 5 dias'),
-  ];
+  final ApiService _apiService = ApiService();
+
+  List<EducandoRelatorio> _educandos = [];
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _carregarEducandos();
+  }
+
+  Future<void> _carregarEducandos() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final response = await _apiService.getMyChildren();
+
+      if (response.containsKey('data')) {
+        final List<dynamic> childrenData = response['data'];
+        final List<EducandoRelatorio> educandos = [];
+
+        for (var child in childrenData) {
+          final person = child['person'] ?? {};
+          final childId = child['id'];
+
+          String? escolaNome;
+          String? classeNome;
+
+          // Buscar detalhes completos da criança individualmente
+          if (childId != null) {
+            try {
+              final childDetails = await _apiService.getChildDetails(childId);
+              debugPrint('📡 Detalhes da criança $childId: $childDetails');
+
+              if (childDetails.containsKey('data')) {
+                final details = childDetails['data'];
+                // Tenta buscar de diferentes lugares na resposta
+                escolaNome =
+                    details['entity']?['name'] ??
+                    details['school']?['name'] ??
+                    child['entity']?['name'];
+                classeNome =
+                    details['grade']?['name'] ??
+                    details['class']?['name'] ??
+                    child['grade']?['name'];
+              }
+            } catch (e) {
+              debugPrint('❌ Erro ao buscar detalhes da criança $childId: $e');
+              // Fallback para os dados do listar
+              escolaNome = child['entity']?['name'];
+              classeNome = child['grade']?['name'];
+            }
+          }
+
+          educandos.add(
+            EducandoRelatorio(
+              id: childId ?? '',
+              nome: person['full_name'] ?? 'Sem nome',
+              ultimaAtualizacao: _formatarDataAtualizacao(child['updated_at']),
+              dataNascimento: person['date_of_birth'],
+              genero: person['gender'],
+              escola: escolaNome ?? 'Não informada',
+              classe: classeNome ?? 'Não informada',
+              triagens: child['triages'] ?? [],
+            ),
+          );
+        }
+
+        setState(() {
+          _educandos = educandos;
+          _isLoading = false;
+        });
+
+        // Log para debug
+        for (var e in educandos) {
+          debugPrint(
+            '📚 Educando: ${e.nome}, Escola: ${e.escola}, Classe: ${e.classe}',
+          );
+        }
+      } else {
+        setState(() {
+          _educandos = [];
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _errorMessage = _getErrorMessage(e);
+        _isLoading = false;
+      });
+    }
+  }
+
+  String _formatarDataAtualizacao(String? dateTimeString) {
+    if (dateTimeString == null) return 'nunca';
+
+    try {
+      final dateTime = DateTime.parse(dateTimeString);
+      final now = DateTime.now();
+      final difference = now.difference(dateTime);
+
+      if (difference.inDays > 0) {
+        return 'há ${difference.inDays} dia(s)';
+      } else if (difference.inHours > 0) {
+        return 'há ${difference.inHours} hora(s)';
+      } else if (difference.inMinutes > 0) {
+        return 'há ${difference.inMinutes} minuto(s)';
+      } else {
+        return 'agora mesmo';
+      }
+    } catch (e) {
+      return 'nunca';
+    }
+  }
+
+  String _getErrorMessage(dynamic error) {
+    if (error is ApiException) {
+      return error.message;
+    } else if (error is TokenExpiredException) {
+      return 'Sessão expirada. Faça login novamente.';
+    }
+    return 'Erro ao carregar educandos. Tente novamente.';
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Cor de fundo levemente areia/creme conforme seu original
       backgroundColor: const Color.fromARGB(255, 251, 247, 239),
       body: SafeArea(
         child: Padding(
@@ -39,7 +160,7 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Selecione o educando para continuar',
+                'Selecione o educando para visualizar o relatório',
                 style: GoogleFonts.poppins(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
@@ -47,18 +168,97 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              Expanded(
-                child: ListView.builder(
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: _educandos.length,
-                  itemBuilder: (context, index) {
-                    return _buildEducandoCard(_educandos[index]);
-                  },
-                ),
-              ),
+              Expanded(child: _buildBody()),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF1F294E)),
+      );
+    }
+
+    if (_errorMessage != null) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline, size: 60, color: Colors.red[300]),
+            const SizedBox(height: 16),
+            Text(
+              _errorMessage!,
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                color: Colors.grey[600],
+                fontWeight: FontWeight.w500,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _carregarEducandos,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1F294E),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                'Tentar novamente',
+                style: GoogleFonts.poppins(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_educandos.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.person_outline, size: 80, color: Colors.grey[400]),
+            const SizedBox(height: 16),
+            Text(
+              'Nenhum educando cadastrado',
+              style: GoogleFonts.poppins(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey[600],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Adicione um educando para ver os relatórios',
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                fontWeight: FontWeight.w400,
+                color: Colors.grey[500],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _carregarEducandos,
+      color: const Color(0xFF1F294E),
+      child: ListView.builder(
+        physics: const BouncingScrollPhysics(),
+        itemCount: _educandos.length,
+        itemBuilder: (context, index) {
+          return _buildEducandoCard(_educandos[index]);
+        },
       ),
     );
   }
@@ -69,8 +269,7 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) =>
-                RelatorioDetalheScreen(nomeEducando: educando.nome),
+            builder: (context) => RelatorioDetalheScreen(educando: educando),
           ),
         );
       },
@@ -133,6 +332,17 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
                         fontWeight: FontWeight.w400,
                       ),
                     ),
+                    if (educando.escola != null &&
+                        educando.escola != 'Não informada')
+                      Text(
+                        '${educando.escola} • ${educando.classe}',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          color: Colors.grey[500],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                   ],
                 ),
               ),
@@ -150,26 +360,97 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
 }
 
 // ============================================================
+// MODELO DE DADOS
+// ============================================================
+
+class EducandoRelatorio {
+  final String id;
+  final String nome;
+  final String ultimaAtualizacao;
+  final String? dataNascimento;
+  final String? genero;
+  final String? escola;
+  final String? classe;
+  final List<dynamic> triagens;
+
+  EducandoRelatorio({
+    required this.id,
+    required this.nome,
+    required this.ultimaAtualizacao,
+    this.dataNascimento,
+    this.genero,
+    this.escola,
+    this.classe,
+    this.triagens = const [],
+  });
+
+  String get idade {
+    if (dataNascimento == null) return 'Não informada';
+    try {
+      final nascimento = DateTime.parse(dataNascimento!);
+      final hoje = DateTime.now();
+      int idade = hoje.year - nascimento.year;
+      if (hoje.month < nascimento.month ||
+          (hoje.month == nascimento.month && hoje.day < nascimento.day)) {
+        idade--;
+      }
+      return '$idade anos';
+    } catch (e) {
+      return 'Não informada';
+    }
+  }
+
+  String get generoTexto {
+    switch (genero) {
+      case 'Male':
+        return 'Masculino';
+      case 'Female':
+        return 'Feminino';
+      default:
+        return 'Não informado';
+    }
+  }
+
+  String get dataNascimentoFormatada {
+    if (dataNascimento == null) return 'Não informada';
+    try {
+      final date = DateTime.parse(dataNascimento!);
+      return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+    } catch (e) {
+      return 'Não informada';
+    }
+  }
+
+  bool get temTriagemCompleta {
+    return triagens.any((t) => t['is_complete'] == true);
+  }
+
+  String get statusTriagem {
+    if (temTriagemCompleta) {
+      return 'Concluída';
+    } else if (triagens.isNotEmpty) {
+      return 'Em progresso';
+    }
+    return 'Não iniciada';
+  }
+}
+
+// ============================================================
 // TELA DE DETALHE DO RELATÓRIO
 // ============================================================
 
 class RelatorioDetalheScreen extends StatelessWidget {
-  final String nomeEducando;
+  final EducandoRelatorio educando;
 
-  const RelatorioDetalheScreen({super.key, required this.nomeEducando});
+  const RelatorioDetalheScreen({super.key, required this.educando});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color.fromARGB(255, 251, 247, 239), // Fundo creme
+      backgroundColor: const Color.fromARGB(255, 251, 247, 239),
       appBar: AppBar(
-        backgroundColor: const Color.fromARGB(
-          255,
-          251,
-          247,
-          239,
-        ), // Mesma cor do background
-        elevation: 0, // Sem sombra para parecer integrado
+        backgroundColor: const Color.fromARGB(255, 251, 247, 239),
+        elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Color(0xFF1F294E)),
           onPressed: () => Navigator.pop(context),
@@ -190,9 +471,8 @@ class RelatorioDetalheScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Título superior fino
             Text(
-              'PLASIR - RELATORIO DE TRIAGEM UNIVERSAL',
+              'PLASIR - RELATÓRIO DE TRIAGEM UNIVERSAL',
               style: GoogleFonts.poppins(
                 fontSize: 12,
                 fontWeight: FontWeight.w300,
@@ -211,23 +491,16 @@ class RelatorioDetalheScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
 
-            // Widget principal com fundo mais escuro
             Container(
               width: double.infinity,
               decoration: BoxDecoration(
-                color: const Color.fromARGB(
-                  255,
-                  245,
-                  240,
-                  230,
-                ), // Creme mais escuro
+                color: const Color.fromARGB(255, 245, 240, 230),
                 borderRadius: BorderRadius.circular(16),
               ),
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Aluno(A)
                   Text(
                     'Aluno(A)',
                     style: GoogleFonts.poppins(
@@ -237,10 +510,8 @@ class RelatorioDetalheScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-
-                  // Nome do aluno
                   Text(
-                    nomeEducando,
+                    educando.nome,
                     style: GoogleFonts.poppins(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
@@ -249,13 +520,12 @@ class RelatorioDetalheScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
 
-                  // Row com idade, sexo, nascimento
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
                         child: Text(
-                          '10 Anos',
+                          educando.idade,
                           style: GoogleFonts.poppins(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
@@ -265,7 +535,7 @@ class RelatorioDetalheScreen extends StatelessWidget {
                       ),
                       Expanded(
                         child: Text(
-                          'Masculino',
+                          educando.generoTexto,
                           style: GoogleFonts.poppins(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
@@ -275,7 +545,7 @@ class RelatorioDetalheScreen extends StatelessWidget {
                       ),
                       Expanded(
                         child: Text(
-                          'Nas. 12/03/2026',
+                          'Nas. ${educando.dataNascimentoFormatada}',
                           style: GoogleFonts.poppins(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
@@ -287,7 +557,6 @@ class RelatorioDetalheScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
 
-                  // Escola
                   Text(
                     'Escola',
                     style: GoogleFonts.poppins(
@@ -298,7 +567,7 @@ class RelatorioDetalheScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Escola primária completa Polana Caniço',
+                    educando.escola ?? 'Não informada',
                     style: GoogleFonts.poppins(
                       fontSize: 14,
                       fontWeight: FontWeight.w400,
@@ -307,14 +576,21 @@ class RelatorioDetalheScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
 
-                  // Classe
                   Row(
                     children: [
                       Text(
-                        '4a Classe',
+                        'Classe: ',
                         style: GoogleFonts.poppins(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
+                          color: Colors.grey[700],
+                        ),
+                      ),
+                      Text(
+                        educando.classe ?? 'Não informada',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
                           color: Colors.grey[700],
                         ),
                       ),
@@ -322,7 +598,6 @@ class RelatorioDetalheScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 20),
 
-                  // Triagem
                   Text(
                     'Triagem',
                     style: GoogleFonts.poppins(
@@ -333,11 +608,10 @@ class RelatorioDetalheScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
 
-                  // Triador(a)
                   Row(
                     children: [
                       Text(
-                        'Triador(a):',
+                        'Status:',
                         style: GoogleFonts.poppins(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
@@ -345,23 +619,34 @@ class RelatorioDetalheScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'Helena Tovela',
-                        style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w400,
-                          color: Colors.grey[700],
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _getStatusColor(
+                            educando.statusTriagem,
+                          ).withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          educando.statusTriagem,
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: _getStatusColor(educando.statusTriagem),
+                          ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
 
-                  // Supervisor(a)
                   Row(
                     children: [
                       Text(
-                        'Supervisor(a):',
+                        'Última atualização:',
                         style: GoogleFonts.poppins(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
@@ -370,31 +655,7 @@ class RelatorioDetalheScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        'Dr. Laercio Mondlane',
-                        style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w400,
-                          color: Colors.grey[700],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-
-                  // Duração
-                  Row(
-                    children: [
-                      Text(
-                        'Duração:',
-                        style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.grey[700],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '28 min',
+                        educando.ultimaAtualizacao,
                         style: GoogleFonts.poppins(
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
@@ -411,11 +672,15 @@ class RelatorioDetalheScreen extends StatelessWidget {
       ),
     );
   }
-}
 
-class EducandoRelatorio {
-  final String nome;
-  final String ultimaAtualizacao;
-
-  EducandoRelatorio({required this.nome, required this.ultimaAtualizacao});
+  Color _getStatusColor(String status) {
+    switch (status) {
+      case 'Concluída':
+        return Colors.green;
+      case 'Em progresso':
+        return const Color(0xFF5E54A4);
+      default:
+        return Colors.grey;
+    }
+  }
 }

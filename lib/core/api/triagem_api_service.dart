@@ -1,4 +1,5 @@
 // lib/core/api/triagem_api_service.dart
+import 'package:flutter/foundation.dart';
 import 'package:uno/core/api/api_service.dart';
 
 class TriagemApiService {
@@ -7,9 +8,9 @@ class TriagemApiService {
   /// Submeter historial escolar (Secção I)
   Future<Map<String, dynamic>> submitSchoolHistory({
     required String childId,
-    required String hasRegularAttendance, // Sim | Não | Não aplicável
-    required String hasGradeRetention, // Sim | Não
-    required String frequentouEscolaAnterior, // Sim | Não | Sem informação
+    required String hasRegularAttendance,
+    required String hasGradeRetention,
+    required String frequentouEscolaAnterior,
     String? homeLanguage,
     String? distanceHomeSchool,
   }) async {
@@ -148,21 +149,57 @@ class TriagemApiService {
     required String childId,
     String? observations,
   }) async {
-    // Buscar triagem existente ou criar nova
-    // Por enquanto, vamos usar o endpoint de update com mark_as_complete
-    return await _apiService.updateTriage(
-      childId, // Assumindo que childId é o ID da triagem
-      markAsComplete: true,
-      observations: observations,
-    );
+    // Buscar triagens da criança
+    final triages = await getChildTriages(childId);
+
+    if (triages.isNotEmpty) {
+      // Pega a triagem mais recente
+      final triageId = triages.first['id'];
+
+      return await _apiService.updateTriage(
+        triageId.toString(),
+        markAsComplete: true,
+        observations: observations,
+      );
+    } else {
+      // Se não existir triagem, cria uma nova
+      return await _apiService.createTriage(
+        childId: childId,
+        markAsComplete: true,
+        observations: observations,
+      );
+    }
   }
 
   /// Buscar triagens da criança
   Future<List<Map<String, dynamic>>> getChildTriages(String childId) async {
-    final response = await _apiService.getTriages(childId: childId);
-    if (response.containsKey('data')) {
-      return List<Map<String, dynamic>>.from(response['data']);
+    try {
+      final response = await _apiService.getTriages(childId: childId);
+      if (response.containsKey('data')) {
+        final data = response['data'];
+        if (data is List) {
+          return List<Map<String, dynamic>>.from(data);
+        } else if (data is Map && data.containsKey('data')) {
+          return List<Map<String, dynamic>>.from(data['data']);
+        }
+      }
+      return [];
+    } catch (e) {
+      debugPrint('Erro ao buscar triagens: $e');
+      return [];
     }
-    return [];
+  }
+
+  /// Criar nova triagem (caso não exista)
+  Future<Map<String, dynamic>> createNewTriage({
+    required String childId,
+    String? entityId,
+    String? observations,
+  }) async {
+    return await _apiService.createTriage(
+      childId: childId,
+      entityId: entityId,
+      observations: observations,
+    );
   }
 }
