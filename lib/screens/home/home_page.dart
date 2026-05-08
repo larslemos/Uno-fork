@@ -440,7 +440,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text(
                     'Última atualização: ${educando.ultimaAtualizacao}',
                     style: GoogleFonts.poppins(
-                      fontSize: 11,
+                      fontSize: 8,
                       color: Colors.grey[500],
                     ),
                   ),

@@ -2,15 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:uno/core/api/auth_manager.dart';
 import 'package:uno/screens/auth/login_screen.dart';
 import 'package:uno/screens/auth/signup_screen.dart';
 import 'package:uno/services/deep_link_service.dart';
+import 'package:uno/services/chat_service.dart'; // ⭐ ADICIONAR
 import 'package:uno/widgets/bottom_nav_bar.dart';
 import 'package:uno/debug_screen.dart';
+import 'firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Inicializar Firebase
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
   await dotenv.load();
   final deepLinkService = DeepLinkService();
   await deepLinkService.init();
@@ -40,7 +47,7 @@ class MyApp extends StatelessWidget {
         Locale('pt', 'BR'),
         Locale('en', 'US'),
       ],
-      home: const AuthChecker(), // Tela que decide qual rota seguir
+      home: const AuthChecker(),
       routes: {
         '/login': (context) => const LoginScreen(),
         '/home': (context) => const BottomNavBar(),
@@ -51,7 +58,6 @@ class MyApp extends StatelessWidget {
   }
 }
 
-// Widget que decide qual tela mostrar baseado na autenticação
 class AuthChecker extends StatefulWidget {
   const AuthChecker({super.key});
 
@@ -61,6 +67,7 @@ class AuthChecker extends StatefulWidget {
 
 class _AuthCheckerState extends State<AuthChecker> {
   final AuthManager _authManager = AuthManager();
+  final ChatService _chatService = ChatService(); // ⭐ ADICIONAR
   bool _isLoading = true;
   bool _isAuthenticated = false;
 
@@ -72,16 +79,26 @@ class _AuthCheckerState extends State<AuthChecker> {
 
   Future<void> _checkAuth() async {
     try {
-      // Verificar se está autenticado
       final isAuth = await _authManager.isAuthenticated();
       debugPrint('🔍 AuthChecker: Autenticado? $isAuth');
 
       if (isAuth) {
-        // Verificar se o token ainda é válido tentando buscar dados do usuário
         try {
           final userData = await _authManager.getUserData();
           if (userData != null) {
             debugPrint('✅ AuthChecker: Token válido');
+
+            // ⭐ INICIALIZAR O CHAT SERVICE COM O ID DO USUÁRIO
+            final backendUserId = userData['user']?['id'];
+            if (backendUserId != null) {
+              final initialized = await _chatService.init(backendUserId);
+              if (initialized) {
+                debugPrint('✅ ChatService inicializado com sucesso');
+              } else {
+                debugPrint('⚠️ Falha ao inicializar ChatService');
+              }
+            }
+
             _isAuthenticated = true;
           } else {
             debugPrint('⚠️ AuthChecker: Token inválido, limpando...');
@@ -111,7 +128,6 @@ class _AuthCheckerState extends State<AuthChecker> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      // Tela de carregamento rápido (não é splash, só um indicador)
       return Scaffold(
         backgroundColor: const Color(0xFF1F294E),
         body: Center(
@@ -140,7 +156,6 @@ class _AuthCheckerState extends State<AuthChecker> {
       );
     }
 
-    // Redirecionar para a tela correta
     if (_isAuthenticated) {
       return const BottomNavBar();
     } else {

@@ -1,74 +1,11 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:uno/messages/hat_messages_screen.dart';
+import 'package:uno/services/chat_service.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
+import 'package:uno/core/api/api_service.dart';
 
-// --- MODELO DE DADOS ---
-class Conversa {
-  final String nome;
-  final String ultimaMensagem;
-  final String horario;
-  final bool temNotificacao;
-  final int numeroNotificacoes;
-
-  Conversa({
-    required this.nome,
-    required this.ultimaMensagem,
-    required this.horario,
-    this.temNotificacao = false,
-    this.numeroNotificacoes = 0,
-  });
-}
-
-// --- MODELO DE MENSAGEM ---
-class Message {
-  final String text;
-  final bool isMe;
-  final String time;
-  final bool isAudio;
-  final bool isImage;
-
-  Message({
-    required this.text,
-    required this.isMe,
-    required this.time,
-    this.isAudio = false,
-    this.isImage = false,
-  });
-}
-
-// --- DADOS EXTERNOS ---
-final List<Conversa> listaConversasConstantes = [
-  Conversa(
-    nome: 'Vlad Nguila',
-    ultimaMensagem: 'Boa tarde, Tudo bem??',
-    horario: '14:30',
-    temNotificacao: true,
-    numeroNotificacoes: 2,
-  ),
-  Conversa(
-    nome: 'Denilson Tech',
-    ultimaMensagem: 'Boa tarde, Tudo bem??',
-    horario: '13:45',
-    temNotificacao: false,
-    numeroNotificacoes: 0,
-  ),
-  Conversa(
-    nome: 'Maria Silva',
-    ultimaMensagem: 'Boa tarde, Tudo bem??',
-    horario: '12:15',
-    temNotificacao: true,
-    numeroNotificacoes: 1,
-  ),
-  Conversa(
-    nome: 'João Santos',
-    ultimaMensagem: 'Boa tarde, Tudo bem??',
-    horario: '10:00',
-    temNotificacao: false,
-    numeroNotificacoes: 0,
-  ),
-];
-
-// --- TELA DE MENSAGENS ---
 class MensagensScreen extends StatefulWidget {
   const MensagensScreen({super.key});
 
@@ -77,17 +14,68 @@ class MensagensScreen extends StatefulWidget {
 }
 
 class _MensagensScreenState extends State<MensagensScreen> {
+  final ChatService _chatService = ChatService();
+  final ApiService _apiService = ApiService();
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  bool _isLoading = true;
+  bool _chatInitialized = false;
 
-  List<Conversa> get _conversasFiltradas {
-    if (_searchQuery.isEmpty) return listaConversasConstantes;
-    return listaConversasConstantes
-        .where(
-          (conversa) =>
-              conversa.nome.toLowerCase().contains(_searchQuery.toLowerCase()),
-        )
-        .toList();
+  @override
+  void initState() {
+    super.initState();
+    _inicializarChat();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _inicializarChat() async {
+    try {
+      setState(() {
+        _isLoading = true;
+      });
+
+      // Buscar ID do usuário do seu backend
+      final userData = await _apiService.getUserData();
+      final backendUserId = userData?['user']?['id'];
+
+      debugPrint('🔍 MensagensScreen: backendUserId = $backendUserId');
+
+      if (backendUserId != null && backendUserId.isNotEmpty) {
+        // Inicializar o chat com o ID do backend
+        final initialized = await _chatService.init(backendUserId);
+
+        if (initialized) {
+          debugPrint('✅ ChatService inicializado com sucesso');
+          setState(() {
+            _chatInitialized = true;
+            _isLoading = false;
+          });
+        } else {
+          debugPrint('❌ Falha ao inicializar ChatService');
+          setState(() {
+            _chatInitialized = false;
+            _isLoading = false;
+          });
+        }
+      } else {
+        debugPrint('⚠️ Usuário não autenticado no backend');
+        setState(() {
+          _chatInitialized = false;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('❌ Erro ao inicializar chat: $e');
+      setState(() {
+        _chatInitialized = false;
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -110,27 +98,145 @@ class _MensagensScreenState extends State<MensagensScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-
-              // 1. SEARCH BAR (COM CONTAINER BRANCO)
               _buildSearchBar(),
-
               const SizedBox(height: 24),
-
-              // 2. LISTA (SEM CONTAINER NOS CARDS)
-              Expanded(
-                child: _conversasFiltradas.isEmpty
-                    ? _buildEmptyState()
-                    : ListView.builder(
-                        physics: const BouncingScrollPhysics(),
-                        itemCount: _conversasFiltradas.length,
-                        itemBuilder: (context, index) =>
-                            _buildCleanConversaCard(_conversasFiltradas[index]),
-                      ),
-              ),
+              Expanded(child: _buildBody()),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: Color(0xFF1F294E)),
+      );
+    }
+
+    if (!_chatInitialized) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.chat, size: 80, color: Colors.grey[400]),
+            const SizedBox(height: 16),
+            Text(
+              'Chat não disponível',
+              style: GoogleFonts.poppins(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey[600],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Tente novamente mais tarde',
+              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[500]),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _inicializarChat,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1F294E),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                'Tentar novamente',
+                style: GoogleFonts.poppins(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return StreamBuilder(
+      stream: _chatService.getConversations(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.error_outline, size: 60, color: Colors.red[300]),
+                const SizedBox(height: 16),
+                Text(
+                  'Erro: ${snapshot.error}',
+                  style: GoogleFonts.poppins(fontSize: 14, color: Colors.red),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: _inicializarChat,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1F294E),
+                  ),
+                  child: Text(
+                    'Tentar novamente',
+                    style: GoogleFonts.poppins(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        if (!snapshot.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(color: Color(0xFF1F294E)),
+          );
+        }
+
+        final conversas = snapshot.data!.docs;
+
+        if (conversas.isEmpty) {
+          return _buildEmptyState();
+        }
+
+        // Filtrar conversas pela pesquisa
+        List<QueryDocumentSnapshot> conversasFiltradas = conversas;
+        if (_searchQuery.isNotEmpty) {
+          conversasFiltradas = conversas.where((doc) {
+            final data = doc.data() as Map<String, dynamic>;
+            final participantesNomes =
+                data['participantes_nomes'] as Map<String, dynamic>;
+            final currentBackendId = _chatService.getCurrentBackendUserId();
+
+            String outroNome = '';
+            for (var entry in participantesNomes.entries) {
+              if (entry.key != currentBackendId) {
+                outroNome = entry.value;
+                break;
+              }
+            }
+            return outroNome.toLowerCase().contains(_searchQuery.toLowerCase());
+          }).toList();
+        }
+
+        if (conversasFiltradas.isEmpty) {
+          return Center(
+            child: Text(
+              'Nenhuma conversa encontrada',
+              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[500]),
+            ),
+          );
+        }
+
+        return ListView.builder(
+          physics: const BouncingScrollPhysics(),
+          itemCount: conversasFiltradas.length,
+          itemBuilder: (context, index) {
+            return _buildConversaCard(conversasFiltradas[index]);
+          },
+        );
+      },
     );
   }
 
@@ -158,441 +264,189 @@ class _MensagensScreenState extends State<MensagensScreen> {
     );
   }
 
-  Widget _buildCleanConversaCard(Conversa conversa) {
-    return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ChatMessages(nomeContato: conversa.nome),
+  Widget _buildConversaCard(QueryDocumentSnapshot conversaDoc) {
+    final data = conversaDoc.data() as Map<String, dynamic>;
+    final participantesNomes =
+        data['participantes_nomes'] as Map<String, dynamic>;
+    final currentBackendId = _chatService.getCurrentBackendUserId();
+
+    // Encontrar o nome do outro participante
+    String outroNome = 'Usuário';
+    for (var entry in participantesNomes.entries) {
+      if (entry.key != currentBackendId) {
+        outroNome = entry.value;
+        break;
+      }
+    }
+
+    final ultimaMensagem = data['ultima_mensagem'] ?? 'Nenhuma mensagem';
+    final ultimaAtualizacao = data['ultima_atualizacao'] as Timestamp?;
+
+    // Formatar horário
+    String horario = _chatService.formatTimestamp(ultimaAtualizacao);
+
+    return FutureBuilder<int>(
+      future: _chatService.getUnreadCount(conversaDoc.id),
+      builder: (context, snapshot) {
+        final unreadCount = snapshot.data ?? 0;
+
+        return InkWell(
+          onTap: () async {
+            await _chatService.markMessagesAsRead(conversaDoc.id);
+            if (mounted) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => ChatMessagesScreen(
+                    conversaId: conversaDoc.id,
+                    nomeContato: outroNome,
+                  ),
+                ),
+              );
+            }
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: Image.asset(
+                    Localfiles.perfil,
+                    width: 56,
+                    height: 56,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => CircleAvatar(
+                      radius: 28,
+                      backgroundColor: Colors.grey[300],
+                      child: Text(
+                        outroNome.isNotEmpty ? outroNome[0].toUpperCase() : '?',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            outroNome,
+                            style: GoogleFonts.poppins(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFF1F294E),
+                            ),
+                          ),
+                          Text(
+                            horario,
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              color: Colors.grey[500],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              ultimaMensagem,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                color: unreadCount > 0
+                                    ? Colors.black
+                                    : Colors.grey[600],
+                                fontWeight: unreadCount > 0
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                          if (unreadCount > 0)
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFF1F294E),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(
+                                '$unreadCount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(28),
-              child: Image.asset(
-                Localfiles.perfil,
-                width: 56,
-                height: 56,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) =>
-                    CircleAvatar(radius: 28, backgroundColor: Colors.grey[300]),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        conversa.nome,
-                        style: GoogleFonts.poppins(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFF1F294E),
-                        ),
-                      ),
-                      Text(
-                        conversa.horario,
-                        style: GoogleFonts.poppins(
-                          fontSize: 12,
-                          color: Colors.grey[500],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          conversa.ultimaMensagem,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.poppins(
-                            fontSize: 14,
-                            color: conversa.temNotificacao
-                                ? Colors.black
-                                : Colors.grey[600],
-                            fontWeight: conversa.temNotificacao
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                      if (conversa.temNotificacao)
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF1F294E),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Text(
-                            '${conversa.numeroNotificacoes}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
   Widget _buildEmptyState() {
     return Center(
-      child: Text(
-        'Nenhuma conversa encontrada',
-        style: GoogleFonts.poppins(color: Colors.grey),
-      ),
-    );
-  }
-}
-
-// --- TELA DE CHAT ---
-class ChatMessages extends StatefulWidget {
-  final String nomeContato;
-
-  const ChatMessages({super.key, required this.nomeContato});
-
-  @override
-  State<ChatMessages> createState() => _ChatMessagesState();
-}
-
-class _ChatMessagesState extends State<ChatMessages> {
-  final TextEditingController _messageController = TextEditingController();
-  final List<Message> _messages = [
-    Message(text: "Boa tarde, Tudo bem??", isMe: false, time: "14:30"),
-    Message(text: "Tudo sim e você?", isMe: true, time: "14:31"),
-    Message(text: "Estou bem, obrigado!", isMe: false, time: "14:32"),
-    Message(text: "Que bom! Vamos marcar algo?", isMe: true, time: "14:33"),
-  ];
-
-  bool _isRecordingAudio = false;
-
-  void _sendMessage() {
-    if (_messageController.text.trim().isEmpty) return;
-
-    setState(() {
-      _messages.add(
-        Message(
-          text: _messageController.text,
-          isMe: true,
-          time: _getCurrentTime(),
-        ),
-      );
-      _messageController.clear();
-    });
-  }
-
-  void _sendAudioMessage() {
-    setState(() {
-      _messages.add(
-        Message(
-          text: "Áudio de voz",
-          isMe: true,
-          time: _getCurrentTime(),
-          isAudio: true,
-        ),
-      );
-    });
-  }
-
-  void _sendImageMessage() {
-    setState(() {
-      _messages.add(
-        Message(
-          text: "Imagem enviada",
-          isMe: true,
-          time: _getCurrentTime(),
-          isImage: true,
-        ),
-      );
-    });
-  }
-
-  String _getCurrentTime() {
-    final now = DateTime.now();
-    return "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color.fromARGB(255, 251, 247, 239), // Creme
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 1,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1F294E)),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          widget.nomeContato,
-          style: GoogleFonts.poppins(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: const Color(0xFF1F294E),
-          ),
-        ),
-        centerTitle: false,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.more_vert, color: Color(0xFF1F294E)),
-            onPressed: () {},
-          ),
-        ],
-      ),
-      body: Column(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Expanded(
-            child: ListView.builder(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-              reverse: false,
-              itemCount: _messages.length,
-              itemBuilder: (context, index) {
-                final message = _messages[index];
-                return _buildMessageBubble(message);
-              },
+          Icon(Icons.chat, size: 80, color: Colors.grey[400]),
+          const SizedBox(height: 16),
+          Text(
+            'Nenhuma conversa',
+            style: GoogleFonts.poppins(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey[600],
             ),
           ),
-          _buildMessageInput(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMessageBubble(Message message) {
-    return Align(
-      alignment: message.isMe ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.75,
-        ),
-        child: Column(
-          crossAxisAlignment: message.isMe
-              ? CrossAxisAlignment.end
-              : CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: message.isMe
-                    ? const Color(0xFF1F294E) // Azul escuro
-                    : Colors.white, // Branco para quem recebeu
-                borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(20),
-                  topRight: const Radius.circular(20),
-                  bottomLeft: Radius.circular(message.isMe ? 20 : 4),
-                  bottomRight: Radius.circular(message.isMe ? 4 : 20),
+          const SizedBox(height: 8),
+          Text(
+            'Suas conversas aparecerão aqui',
+            style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[500]),
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton.icon(
+            onPressed: () {
+              // TODO: Implementar criar nova conversa
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Em breve: iniciar nova conversa'),
+                  duration: Duration(seconds: 2),
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (message.isAudio)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.play_arrow,
-                          color: message.isMe
-                              ? Colors.white
-                              : const Color(0xFF1F294E),
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            message.text,
-                            style: GoogleFonts.poppins(
-                              fontSize: 14,
-                              color: message.isMe
-                                  ? Colors.white
-                                  : Colors.black87,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          "0:12",
-                          style: GoogleFonts.poppins(
-                            fontSize: 10,
-                            color: message.isMe
-                                ? Colors.white70
-                                : Colors.grey[600],
-                          ),
-                        ),
-                      ],
-                    )
-                  else if (message.isImage)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 200,
-                          height: 150,
-                          decoration: BoxDecoration(
-                            color: Colors.grey[200],
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Center(
-                            child: Icon(
-                              Icons.image,
-                              size: 40,
-                              color: Colors.grey,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          message.text,
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            color: message.isMe
-                                ? Colors.white70
-                                : Colors.grey[600],
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    Text(
-                      message.text,
-                      style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        color: message.isMe ? Colors.white : Colors.black87,
-                      ),
-                    ),
-                  const SizedBox(height: 4),
-                  Text(
-                    message.time,
-                    style: GoogleFonts.poppins(
-                      fontSize: 10,
-                      color: message.isMe ? Colors.white70 : Colors.grey[600],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMessageInput() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            offset: const Offset(0, -2),
-            blurRadius: 10,
-            color: Colors.black.withOpacity(0.05),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          // Botão de áudio
-          GestureDetector(
-            onLongPress: () {
-              setState(() {
-                _isRecordingAudio = true;
-              });
-              // Simula gravação de áudio
-              Future.delayed(const Duration(seconds: 2), () {
-                if (_isRecordingAudio) {
-                  setState(() {
-                    _isRecordingAudio = false;
-                  });
-                  _sendAudioMessage();
-                }
-              });
+              );
             },
-            onLongPressUp: () {
-              if (_isRecordingAudio) {
-                setState(() {
-                  _isRecordingAudio = false;
-                });
-              }
-            },
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              child: Icon(
-                _isRecordingAudio ? Icons.mic : Icons.mic_none,
-                color: _isRecordingAudio ? Colors.red : const Color(0xFF1F294E),
-                size: 24,
+            icon: const Icon(Icons.add, color: Colors.white),
+            label: Text(
+              'Nova conversa',
+              style: GoogleFonts.poppins(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
               ),
             ),
-          ),
-
-          // Campo de texto
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: const Color.fromARGB(255, 251, 247, 239),
-                borderRadius: BorderRadius.circular(25),
-              ),
-              child: Row(
-                children: [
-                  // Botão de galeria dentro do campo de texto
-                  GestureDetector(
-                    onTap: _sendImageMessage,
-                    child: Image.asset(
-                      Localfiles.add,
-                      width: 24,
-                      height: 24,
-                      errorBuilder: (_, __, ___) => Icon(
-                        Icons.add_photo_alternate,
-                        color: const Color(0xFF1F294E),
-                        size: 24,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      style: GoogleFonts.poppins(fontSize: 14),
-                      decoration: InputDecoration(
-                        hintText: "Digite uma mensagem...",
-                        hintStyle: GoogleFonts.poppins(
-                          fontSize: 14,
-                          color: Colors.grey[400],
-                        ),
-                        border: InputBorder.none,
-                      ),
-                    ),
-                  ),
-                ],
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1F294E),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
-          ),
-
-          // Botão de enviar
-          IconButton(
-            icon: const Icon(Icons.send, color: Color(0xFF1F294E)),
-            onPressed: _sendMessage,
           ),
         ],
       ),

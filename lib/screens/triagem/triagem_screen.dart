@@ -4,7 +4,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/models/triagem_respostas.dart';
 import 'dart:math' as math;
 import 'package:uno/widgets/utilis/localfiles.dart';
-import 'package:uno/models/triagem_models.dart';
 import 'package:uno/services/triagem_service.dart';
 import 'secao_perguntas_screen.dart';
 

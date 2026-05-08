@@ -1,7 +1,5 @@
 // lib/core/api/triagem_api_service.dart
-import 'dart:convert';
 import 'package:uno/core/api/api_service.dart';
-import 'package:uno/models/triagem_models.dart';
 
 class TriagemApiService {
   final ApiService _apiService = ApiService();

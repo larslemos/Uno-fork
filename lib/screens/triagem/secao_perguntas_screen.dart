@@ -32,6 +32,7 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
   final TriagemService _triagemService = TriagemService();
   late List<PerguntaTriagem> _perguntasVisiveis;
   Map<String, String?> _respostas = {};
+  final Map<String, TextEditingController> _textControllers = {};
   int _currentIndex = 0;
   bool _isLoading = false;
   String? _errorMessage;
@@ -42,11 +43,27 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
     _carregarRespostas();
   }
 
+  @override
+  void dispose() {
+    // Liberar os controladores ao sair da tela
+    for (var controller in _textControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
   void _carregarRespostas() {
     for (var pergunta in widget.secao.perguntas) {
       if (pergunta.temResposta) {
         _respostas[pergunta.codigo] =
             pergunta.respostaSelecionada ?? pergunta.respostaAberta;
+      }
+
+      // Criar controlador para cada pergunta que pode ter campo aberto
+      if (pergunta.tipo == TipoPergunta.register) {
+        _textControllers[pergunta.codigo] = TextEditingController(
+          text: pergunta.respostaAberta ?? '',
+        );
       }
     }
 
@@ -409,16 +426,28 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
   }
 
   Widget _buildCampoAberto() {
-    final TextEditingController _campoController = TextEditingController(
-      text: _perguntaAtual.respostaAberta ?? '',
+    // Reutilizar o controlador existente ou criar um novo
+    final controller = _textControllers.putIfAbsent(
+      _perguntaAtual.codigo,
+      () => TextEditingController(text: _perguntaAtual.respostaAberta ?? ''),
     );
 
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: TextField(
         maxLines: 3,
-        controller: _campoController,
+        controller: controller,
         onChanged: (value) {
+          // Garantir que o cursor fique no final do texto
+          if (controller.selection !=
+              TextSelection.fromPosition(
+                TextPosition(offset: controller.text.length),
+              )) {
+            controller.selection = TextSelection.fromPosition(
+              TextPosition(offset: controller.text.length),
+            );
+          }
+
           _atualizarResposta(
             _perguntaAtual,
             'resposta_aberta',
