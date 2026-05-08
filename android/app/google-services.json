@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "365652188103",
+    "project_id": "plasir-app",
+    "storage_bucket": "plasir-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:365652188103:android:1dc682e90ad192b8a197e2",
+        "android_client_info": {
+          "package_name": "com.example.uno"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDOMV2Poc_XXBFENxLwloifyzPCQ8UlQy4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/core/api/api_service.dart';
+import 'package:uno/models/educando_data.dart';
 import 'package:uno/screens/home/register.dart';
+import 'package:uno/screens/triagem/triagem_screen.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -38,26 +40,24 @@ class _HomeScreenState extends State<HomeScreen> {
         final List<EducandoData> educandos = [];
 
         for (var child in childrenData) {
-          // Extrair dados da criança conforme estrutura da API
           final person = child['person'] ?? {};
           final triages = child['triages'] ?? [];
 
           // Determinar status baseado nas triagens
-          String status = 'Registado';
-          Color statusColor = Colors.green;
+          String status;
+          Color statusColor;
 
-          if (triages.isNotEmpty) {
-            // Verificar se tem triagem completa
-            final hasCompleteTriage = triages.any(
-              (t) => t['is_complete'] == true,
-            );
-            if (hasCompleteTriage) {
-              status = 'Avaliado';
-              statusColor = Colors.blue;
-            } else {
-              status = 'Triagem Pendente';
-              statusColor = Colors.orange;
-            }
+          // Verificar se existe alguma triagem completa
+          final hasCompleteTriage = triages.any(
+            (t) => t['is_complete'] == true,
+          );
+
+          if (hasCompleteTriage) {
+            status = 'Completo';
+            statusColor = Colors.blue;
+          } else {
+            status = 'Em Progresso';
+            statusColor = const Color(0xFF9C27B0); // Roxo
           }
 
           educandos.add(
@@ -110,20 +110,19 @@ class _HomeScreenState extends State<HomeScreen> {
           final person = child['person'] ?? {};
           final triages = child['triages'] ?? [];
 
-          String status = 'Registado';
-          Color statusColor = Colors.green;
+          String status;
+          Color statusColor;
 
-          if (triages.isNotEmpty) {
-            final hasCompleteTriage = triages.any(
-              (t) => t['is_complete'] == true,
-            );
-            if (hasCompleteTriage) {
-              status = 'Avaliado';
-              statusColor = Colors.blue;
-            } else {
-              status = 'Triagem Pendente';
-              statusColor = Colors.orange;
-            }
+          final hasCompleteTriage = triages.any(
+            (t) => t['is_complete'] == true,
+          );
+
+          if (hasCompleteTriage) {
+            status = 'Completo';
+            statusColor = Colors.blue;
+          } else {
+            status = 'Em Progresso';
+            statusColor = const Color(0xFF9C27B0); // Roxo
           }
 
           educandos.add(
@@ -352,7 +351,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildEducandoCard(EducandoData educando) {
     return GestureDetector(
       onTap: () {
-        // Navegar para detalhes do educando
         _navegarParaDetalhes(educando);
       },
       child: Container(
@@ -456,14 +454,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _navegarParaDetalhes(EducandoData educando) {
-    // TODO: Navegar para tela de detalhes do educando
-    // Navigator.push(
-    //   context,
-    //   MaterialPageRoute(
-    //     builder: (context) => ChildDetailsScreen(childId: educando.id),
-    //   ),
-    // );
-    print('Clicou em: ${educando.nome} (ID: ${educando.id})');
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            TriagemScreen(educandoNome: educando.nome, educandoId: educando.id),
+      ),
+    ).then((_) {
+      // Quando voltar da tela de triagem, recarregar os dados para atualizar o status
+      _carregarEducandos();
+    });
   }
 
   Widget _buildAddButton() {
@@ -583,27 +583,4 @@ class DashedBorderPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-// Modelo de Dados (deve estar em um arquivo separado)
-class EducandoData {
-  final String id;
-  final String nome;
-  final String status;
-  final Color statusColor;
-  final String ultimaAtualizacao;
-  final String? dataNascimento;
-  final String? genero;
-  final String? escola;
-  final String? classe;
-
-  EducandoData({
-    required this.id,
-    required this.nome,
-    required this.status,
-    required this.statusColor,
-    required this.ultimaAtualizacao,
-    this.dataNascimento,
-    this.genero,
-    this.escola,
-    this.classe,
-  });
-}
+// Modelo de Dados

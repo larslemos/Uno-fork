@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/core/api/api_service.dart';
+import 'package:uno/models/educando_data.dart';
 
 class RegisterEducandoScreen extends StatefulWidget {
   const RegisterEducandoScreen({super.key});
@@ -27,7 +28,7 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
   String? _classeSelecionada;
   String? _diagnosticoPrevio;
   bool _aceitaTermos = false;
-  bool _isLoading = false; // NOVO: estado de carregamento
+  bool _isLoading = false;
 
   // Error messages
   String? _nomeError;
@@ -156,22 +157,35 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
     );
     if (picked != null) {
       setState(() {
-        _dataNascimentoController.text = _formatarData(picked);
+        _dataNascimentoController.text = _formatarDataExibicao(picked);
         if (_dataNascimentoError != null) _dataNascimentoError = null;
       });
     }
-  }
-
-  String _formatarData(DateTime date) {
-    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
   }
 
   String _formatarDataExibicao(DateTime date) {
     return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
   }
 
+  String _formatarDataAPI(DateTime date) {
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
+
+  String _converterDataParaAPI(String data) {
+    if (data.isEmpty) return '';
+    final partes = data.split('/');
+    if (partes.length == 3) {
+      return '${partes[2]}-${partes[1].padLeft(2, '0')}-${partes[0].padLeft(2, '0')}';
+    }
+    return data;
+  }
+
   bool _isDiagnosticoDescricaoRequired() {
     return _diagnosticoPrevio == 'Sim';
+  }
+
+  String _formatarUltimaAtualizacao() {
+    return 'agora mesmo';
   }
 
   bool _validarCampos() {
@@ -254,17 +268,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
     return isValid;
   }
 
-  // NOVO: Método para converter data do formato DD/MM/YYYY para YYYY-MM-DD
-  String _converterDataParaAPI(String data) {
-    // Data vem no formato DD/MM/YYYY
-    final partes = data.split('/');
-    if (partes.length == 3) {
-      return '${partes[2]}-${partes[1].padLeft(2, '0')}-${partes[0].padLeft(2, '0')}';
-    }
-    return data;
-  }
-
-  // MODIFICADO: Registrar no backend
   Future<void> _registrarEducando() async {
     if (!_validarCampos()) return;
 
@@ -275,20 +278,18 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
     try {
       final apiService = ApiService();
 
-      // Converter gênero para inglês (API espera Male/Female/Other)
       final generoAPI = _generoSelecionado == 'Masculino' ? 'Male' : 'Female';
 
-      // Preparar os dados conforme a documentação da API
       final response = await apiService.registerChild(
         fullName: _nomeController.text,
         dateOfBirth: _converterDataParaAPI(_dataNascimentoController.text),
         gender: generoAPI,
         idNumber: _numeroDocumentoController.text,
         province: _provinciaSelecionada,
-        district: null, // Pode adicionar se tiver no formulário
-        address: null, // Pode adicionar se tiver no formulário
-        phone: null, // Telefone da criança (opcional)
-        entityId: null, // ID da escola (se disponível)
+        district: null,
+        address: null,
+        phone: null,
+        entityId: null,
         gradeLevel: _classeSelecionada,
         hasPriorDiagnosis: _diagnosticoPrevio == 'Sim',
         priorDiagnosisDescription: _isDiagnosticoDescricaoRequired()
@@ -297,17 +298,16 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
         dataSharingConsent: _aceitaTermos,
       );
 
-      // Verificar se o registo foi bem sucedido
       if (response.containsKey('data')) {
         final childData = response['data'];
+        final personData = childData['person'] ?? {};
 
-        // Criar objeto para retornar
         final novoEducando = EducandoData(
-          id: childData['id'] ?? '',
-          nome: childData['person']['full_name'] ?? _nomeController.text,
+          nome: personData['full_name'] ?? _nomeController.text,
           status: 'Registado',
           statusColor: Colors.green,
-          ultimaAtualizacao: _formatarDataExibicao(DateTime.now()),
+          ultimaAtualizacao: _formatarUltimaAtualizacao(),
+          id: childData['id'] ?? '', // ← ADICIONAR O ID AQUI
         );
 
         if (mounted) {
@@ -320,13 +320,14 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
           );
           Navigator.pop(context, novoEducando);
         }
+      } else {
+        throw Exception('Resposta da API inválida');
       }
     } catch (e) {
       if (mounted) {
         String errorMessage = 'Erro ao registrar educando. Tente novamente.';
 
         if (e is ValidationException) {
-          // Erro de validação da API
           final errors = e.errors;
           errorMessage = errors.values.first.first.toString();
         } else if (e is ApiException) {
@@ -578,9 +579,6 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
       ),
     );
   }
-
-  // ... (todos os métodos _buildTextField, _buildDateField, etc. permanecem iguais)
-  // Apenas adicionei o método _converterDataParaAPI e modifiquei o _registrarEducando
 
   Widget _buildTextField({
     required String label,
@@ -1289,21 +1287,4 @@ class DashedBorderPainterRegister extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-// Modelo de Dados (atualizado com ID)
-class EducandoData {
-  final String id;
-  final String nome;
-  final String status;
-  final Color statusColor;
-  final String ultimaAtualizacao;
-
-  EducandoData({
-    required this.id,
-    required this.nome,
-    required this.status,
-    required this.statusColor,
-    required this.ultimaAtualizacao,
-  });
 }
