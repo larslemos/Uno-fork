@@ -10,11 +10,12 @@ class SearchUsersScreen extends StatefulWidget {
 }
 
 class _SearchUsersScreenState extends State<SearchUsersScreen> {
-  final ChatService _chatService = ChatService(); // Singleton - já inicializado
+  final ChatService _chatService = ChatService();
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _messageController = TextEditingController();
 
   List<Map<String, dynamic>> _users = [];
+  List<Map<String, dynamic>> _allUsers = []; // Guarda todos os usuários
   bool _isLoading = false;
   bool _isChatReady = false;
   bool _isWaiting = true;
@@ -43,7 +44,6 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
       '🔄 SearchUsersScreen: Aguardando inicialização do ChatService...',
     );
 
-    // Aguardar o chat estar inicializado
     final isReady = await _chatService.waitForInitialization();
 
     if (mounted) {
@@ -54,6 +54,8 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
 
       if (isReady) {
         debugPrint('✅ SearchUsersScreen: ChatService pronto!');
+        // Carregar usuários automaticamente ao abrir a tela
+        await _loadInitialUsers();
       } else {
         debugPrint('❌ SearchUsersScreen: ChatService NÃO ficou pronto');
         ScaffoldMessenger.of(context).showSnackBar(
@@ -67,11 +69,30 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
     }
   }
 
+  /// Carregar lista inicial de usuários (sem filtro)
+  Future<void> _loadInitialUsers() async {
+    setState(() => _isLoading = true);
+
+    try {
+      // Buscar usuários com uma string vazia ou pequena para pegar todos
+      final users = await _chatService.searchUsers('');
+      setState(() {
+        _allUsers = users;
+        _users = users;
+      });
+      debugPrint('✅ Carregados ${users.length} usuários');
+    } catch (e) {
+      debugPrint('❌ Erro ao carregar usuários: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
   Future<void> _searchUsers() async {
-    // Se ainda não está pronto, aguardar
     if (!_isChatReady) {
       if (!_chatService.isInitialized) {
-        // Tentar aguardar novamente
         final isReady = await _chatService.waitForInitialization();
         if (!isReady) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -88,16 +109,17 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
       }
     }
 
-    if (_searchQuery.trim().isEmpty) {
-      setState(() => _users = []);
-      return;
-    }
-
     setState(() => _isLoading = true);
 
     try {
-      final users = await _chatService.searchUsers(_searchQuery);
-      setState(() => _users = users);
+      if (_searchQuery.trim().isEmpty) {
+        // Se a busca estiver vazia, mostra todos os usuários
+        setState(() => _users = _allUsers);
+      } else {
+        // Busca no backend
+        final users = await _chatService.searchUsers(_searchQuery);
+        setState(() => _users = users);
+      }
     } catch (e) {
       debugPrint('❌ Erro na busca: $e');
       if (mounted) {
@@ -113,7 +135,6 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
   }
 
   Future<void> _sendChatRequest(Map<String, dynamic> user) async {
-    // Se ainda não está pronto, aguardar
     if (!_isChatReady) {
       if (!_chatService.isInitialized) {
         final isReady = await _chatService.waitForInitialization();
@@ -371,33 +392,14 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
   }
 
   Widget _buildSearchResults() {
-    if (_isLoading) {
+    if (_isLoading && _users.isEmpty) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFF1F294E)),
-      );
-    }
-
-    if (_searchQuery.isEmpty) {
-      return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.search, size: 80, color: Colors.grey[400]),
-            const SizedBox(height: 16),
-            Text(
-              'Busque por usuários',
-              style: GoogleFonts.poppins(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: Colors.grey[600],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Digite o nome da pessoa que deseja encontrar',
-              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[500]),
-              textAlign: TextAlign.center,
-            ),
+            CircularProgressIndicator(color: Color(0xFF1F294E)),
+            SizedBox(height: 16),
+            Text('Carregando usuários...'),
           ],
         ),
       );
@@ -408,7 +410,7 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.person_off, size: 80, color: Colors.grey[400]),
+            Icon(Icons.people_outline, size: 80, color: Colors.grey[400]),
             const SizedBox(height: 16),
             Text(
               'Nenhum usuário encontrado',
@@ -420,7 +422,7 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Tente um nome diferente',
+              'Tente buscar por outro nome',
               style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[500]),
               textAlign: TextAlign.center,
             ),

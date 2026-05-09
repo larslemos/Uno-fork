@@ -4,7 +4,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/mensagens%20chat/buscar_usuarios_screen.dart';
 import 'package:uno/mensagens%20chat/chat_requests_screen.dart';
 import 'package:uno/messages/hat_messages_screen.dart';
-
 import 'package:uno/services/chat_service.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
@@ -39,17 +38,20 @@ class _MensagensScreenState extends State<MensagensScreen> {
       _isWaiting = true;
     });
 
-    // Aguardar o chat estar inicializado (já deve estar, mas esperamos)
-    final isReady = await _chatService.waitForInitialization();
+    // Verificar se o chat está inicializado (agora é instantâneo)
+    final isReady = _chatService.isInitialized;
+
+    // Se não estiver, espera um pouco (fallback)
+    final ready = isReady || await _chatService.waitForInitialization();
 
     if (mounted) {
       setState(() {
-        _isChatReady = isReady;
+        _isChatReady = ready;
         _isWaiting = false;
       });
 
-      if (!isReady) {
-        debugPrint('❌ ChatService não ficou pronto após aguardar');
+      if (!ready) {
+        debugPrint('❌ ChatService não inicializado');
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Erro ao inicializar chat. Reinicie o aplicativo.'),

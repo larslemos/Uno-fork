@@ -36,7 +36,7 @@ android {
             storeFile = file(keystoreProperties["storeFile"] as String)
             storePassword = keystoreProperties["storePassword"] as String
         }
-    }
+    } 
 
     defaultConfig {
         applicationId = "com.dondzalandia.plasir"

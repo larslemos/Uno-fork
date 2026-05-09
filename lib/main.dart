@@ -66,6 +66,7 @@ class AuthChecker extends StatefulWidget {
   State<AuthChecker> createState() => _AuthCheckerState();
 }
 
+// auth_checker.dart - VERSÃO CORRIGIDA
 class _AuthCheckerState extends State<AuthChecker> {
   final AuthManager _authManager = AuthManager();
   final ChatService _chatService = ChatService();
@@ -84,41 +85,76 @@ class _AuthCheckerState extends State<AuthChecker> {
       debugPrint('🔍 AuthChecker: Autenticado? $isAuth');
 
       if (isAuth) {
-        try {
-          final userData = await _authManager.getUserData();
-          if (userData != null) {
-            debugPrint('✅ AuthChecker: Token válido');
+        final userData = await _authManager.getUserData();
 
-            // ⭐ INICIALIZAR O CHAT SERVICE COM O ID DO USUÁRIO
-            final backendUserId =
-                userData['user']?['id'] ?? userData['person']?['id'];
+        if (userData != null) {
+          debugPrint('✅ AuthChecker: Token válido');
+          debugPrint('📦 Estrutura userData: ${userData.keys}');
 
-            if (backendUserId != null && backendUserId.toString().isNotEmpty) {
-              debugPrint('🔄 Inicializando ChatService para: $backendUserId');
-              final initialized = await _chatService.init(
-                backendUserId.toString(),
-              );
+          // Buscar backend_user_id de múltiplos lugares
+          String? backendUserId;
 
-              if (initialized) {
-                debugPrint('✅ ChatService inicializado com sucesso');
-              } else {
-                debugPrint('⚠️ Falha ao inicializar ChatService');
-              }
-            } else {
-              debugPrint(
-                '⚠️ AuthChecker: backendUserId não encontrado nos dados do usuário',
-              );
-              debugPrint('📦 userData keys: ${userData.keys}');
-            }
-
-            _isAuthenticated = true;
-          } else {
-            debugPrint('⚠️ AuthChecker: Token inválido, limpando...');
-            await _authManager.clearInvalidToken();
-            _isAuthenticated = false;
+          if (userData.containsKey('user') && userData['user'] != null) {
+            backendUserId = userData['user']['id']?.toString();
+            debugPrint('🔍 Tentativa 1 (user.id): $backendUserId');
           }
-        } catch (e) {
-          debugPrint('❌ AuthChecker: Erro ao validar token: $e');
+
+          if ((backendUserId == null || backendUserId.isEmpty) &&
+              userData.containsKey('person') &&
+              userData['person'] != null) {
+            backendUserId = userData['person']['id']?.toString();
+            debugPrint('🔍 Tentativa 2 (person.id): $backendUserId');
+          }
+
+          if (backendUserId == null || backendUserId.isEmpty) {
+            backendUserId = userData['id']?.toString();
+            debugPrint('🔍 Tentativa 3 (id): $backendUserId');
+          }
+
+          if (backendUserId != null && backendUserId.isNotEmpty) {
+            debugPrint('✅ Backend User ID encontrado: $backendUserId');
+
+            // Mostrar loading enquanto inicializa o chat
+            setState(() => _isLoading = true);
+
+            // Inicializar ChatService com timeout
+            final initFuture = _chatService
+                .init(backendUserId)
+                .timeout(
+                  const Duration(seconds: 15),
+                  onTimeout: () {
+                    debugPrint('⚠️ Timeout na inicialização do ChatService');
+                    return false;
+                  },
+                );
+
+            final initialized = await initFuture;
+
+            if (initialized) {
+              debugPrint('✅ ChatService inicializado com sucesso');
+              _isAuthenticated = true;
+            } else {
+              debugPrint('⚠️ ChatService falhou, mas continuando com auth');
+              // Mesmo se o chat falhar, o usuário está autenticado
+              _isAuthenticated = true;
+
+              // Mostrar aviso mas continuar
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Chat disponível em breve'),
+                    backgroundColor: Colors.orange,
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              }
+            }
+          } else {
+            debugPrint('⚠️ backendUserId não encontrado');
+            _isAuthenticated = true; // Autenticado mas sem chat
+          }
+        } else {
+          debugPrint('⚠️ userData é null');
           await _authManager.clearInvalidToken();
           _isAuthenticated = false;
         }
@@ -126,7 +162,7 @@ class _AuthCheckerState extends State<AuthChecker> {
         _isAuthenticated = false;
       }
     } catch (e) {
-      debugPrint('❌ AuthChecker: Erro na verificação: $e');
+      debugPrint('❌ AuthChecker: Erro: $e');
       _isAuthenticated = false;
     } finally {
       if (mounted) {
@@ -146,21 +182,15 @@ class _AuthCheckerState extends State<AuthChecker> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Image.asset(
-                'assets/images/logo2.png',
-                width: 120,
-                height: 120,
-                errorBuilder: (context, error, stackTrace) {
-                  return const Icon(
-                    Icons.school,
-                    size: 60,
-                    color: Colors.white,
-                  );
-                },
-              ),
+              Image.asset('assets/images/logo2.png', width: 120, height: 120),
               const SizedBox(height: 20),
               const CircularProgressIndicator(
                 valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Inicializando...',
+                style: GoogleFonts.poppins(color: Colors.white70, fontSize: 12),
               ),
             ],
           ),

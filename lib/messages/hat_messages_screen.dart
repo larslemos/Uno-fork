@@ -64,9 +64,20 @@ class _ChatMessagesScreenState extends State<ChatMessagesScreen> {
     );
   }
 
-  String _getCurrentTime() {
-    final now = DateTime.now();
-    return "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
+  /// Formatar hora para exibição
+  String _formatTime(dynamic timestamp) {
+    if (timestamp == null) return '';
+
+    DateTime date;
+    if (timestamp is Timestamp) {
+      date = timestamp.toDate();
+    } else if (timestamp is DateTime) {
+      date = timestamp;
+    } else {
+      return '';
+    }
+
+    return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 
   @override
@@ -102,11 +113,53 @@ class _ChatMessagesScreenState extends State<ChatMessagesScreen> {
             child: StreamBuilder(
               stream: _chatService.getMessages(widget.conversaId),
               builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Text(
+                      'Erro ao carregar mensagens: ${snapshot.error}',
+                      style: GoogleFonts.poppins(color: Colors.red),
+                    ),
+                  );
+                }
+
                 if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const Center(
+                    child: CircularProgressIndicator(color: Color(0xFF1F294E)),
+                  );
                 }
 
                 final messages = snapshot.data!.docs;
+
+                if (messages.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.chat_bubble_outline,
+                          size: 80,
+                          color: Colors.grey[400],
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Nenhuma mensagem ainda',
+                          style: GoogleFonts.poppins(
+                            fontSize: 16,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Envie uma mensagem para iniciar a conversa',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            color: Colors.grey[500],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
 
                 return ListView.builder(
                   controller: _scrollController,
@@ -125,18 +178,15 @@ class _ChatMessagesScreenState extends State<ChatMessagesScreen> {
                     final remetenteBackendId =
                         data['remetente_backend_id'] as String?;
 
-                    // CORRIGIDO: Comparar usando backend IDs
+                    // Comparar usando backend IDs
                     final isMe = remetenteBackendId == currentBackendId;
-                    final timestamp = (data['timestamp'] as Timestamp?)
-                        ?.toDate();
+                    final timestamp = data['timestamp'];
                     final tipo = data['tipo'] ?? 'texto';
 
                     return _buildMessageBubble(
                       text: data['texto'] ?? '',
                       isMe: isMe,
-                      time: timestamp != null
-                          ? _chatService.formatTime(timestamp as Timestamp?)
-                          : _getCurrentTime(),
+                      time: _formatTime(timestamp),
                       isAudio: tipo == 'audio',
                       isImage: tipo == 'imagem',
                       imageUrl: data['image_url'],
@@ -302,14 +352,16 @@ class _ChatMessagesScreenState extends State<ChatMessagesScreen> {
             onLongPress: () {
               setState(() => _isRecordingAudio = true);
               Future.delayed(const Duration(seconds: 2), () {
-                if (_isRecordingAudio) {
+                if (_isRecordingAudio && mounted) {
                   setState(() => _isRecordingAudio = false);
                   _sendAudioMessage();
                 }
               });
             },
             onLongPressUp: () {
-              setState(() => _isRecordingAudio = false);
+              if (mounted) {
+                setState(() => _isRecordingAudio = false);
+              }
             },
             child: Container(
               padding: const EdgeInsets.all(8),
@@ -343,9 +395,9 @@ class _ChatMessagesScreenState extends State<ChatMessagesScreen> {
                       'assets/images/add.png',
                       width: 24,
                       height: 24,
-                      errorBuilder: (_, __, ___) => Icon(
+                      errorBuilder: (_, __, ___) => const Icon(
                         Icons.add_photo_alternate,
-                        color: const Color(0xFF1F294E),
+                        color: Color(0xFF1F294E),
                         size: 24,
                       ),
                     ),
