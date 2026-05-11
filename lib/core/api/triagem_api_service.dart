@@ -190,6 +190,33 @@ class TriagemApiService {
     }
   }
 
+  /// Submeter uma secção completa usando o payload já mapeado para a API.
+  Future<Map<String, dynamic>> submitSectionPayload({
+    required String childId,
+    required String sectionKey,
+    required Map<String, dynamic> payload,
+  }) async {
+    return await _apiService.submitGuardianTriageSection(
+      childId: childId,
+      endpoint: _endpointParaSecao(sectionKey),
+      sectionKey: sectionKey,
+      payload: payload,
+    );
+  }
+
+  String _endpointParaSecao(String sectionKey) {
+    const endpoints = {
+      'school_history': 'school-history',
+      'vision': 'vision',
+      'hearing': 'hearing',
+      'mobility': 'mobility',
+      'cognition': 'cognition',
+      'communication': 'communication',
+      'autonomy': 'autonomy',
+    };
+    return endpoints[sectionKey] ?? sectionKey.replaceAll('_', '-');
+  }
+
   /// Criar nova triagem (caso não exista)
   Future<Map<String, dynamic>> createNewTriage({
     required String childId,

@@ -51,21 +51,16 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
 
               if (childDetails.containsKey('data')) {
                 final details = childDetails['data'];
-                // Tenta buscar de diferentes lugares na resposta
                 escolaNome =
-                    details['entity']?['name'] ??
-                    details['school']?['name'] ??
-                    child['entity']?['name'];
+                    _extrairNomeEscola(details) ?? _extrairNomeEscola(child);
                 classeNome =
-                    details['grade']?['name'] ??
-                    details['class']?['name'] ??
-                    child['grade']?['name'];
+                    _extrairNomeClasse(details) ?? _extrairNomeClasse(child);
               }
             } catch (e) {
               debugPrint('❌ Erro ao buscar detalhes da criança $childId: $e');
               // Fallback para os dados do listar
-              escolaNome = child['entity']?['name'];
-              classeNome = child['grade']?['name'];
+              escolaNome = _extrairNomeEscola(child);
+              classeNome = _extrairNomeClasse(child);
             }
           }
 
@@ -106,6 +101,79 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
         _isLoading = false;
       });
     }
+  }
+
+  String? _extrairNomeEscola(dynamic data) {
+    final map = _asMap(data);
+    if (map == null) return null;
+
+    return _extractNameFromAny([
+      map['entity'],
+      map['school'],
+      map['institution'],
+      map['education_entity'],
+      map['entity_name'],
+      map['school_name'],
+      map['institution_name'],
+      map['education_entity_name'],
+      map['schoolName'],
+      map['entityName'],
+    ]);
+  }
+
+  String? _extrairNomeClasse(dynamic data) {
+    final map = _asMap(data);
+    if (map == null) return null;
+
+    return _extractNameFromAny([
+      map['grade'],
+      map['class'],
+      map['classroom'],
+      map['classe'],
+      map['grade_name'],
+      map['class_name'],
+      map['classe_nome'],
+      map['gradeLevel'],
+      map['grade_level'],
+    ]);
+  }
+
+  Map<String, dynamic>? _asMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return null;
+  }
+
+  String? _extractNameFromAny(List<dynamic> values) {
+    for (final value in values) {
+      final name = _extractName(value);
+      if (name != null) return name;
+    }
+    return null;
+  }
+
+  String? _extractName(dynamic value) {
+    if (value == null) return null;
+
+    if (value is String) {
+      final trimmed = value.trim();
+      return trimmed.isEmpty ? null : trimmed;
+    }
+
+    final map = _asMap(value);
+    if (map == null) return null;
+
+    return _extractNameFromAny([
+      map['name'],
+      map['nome'],
+      map['title'],
+      map['label'],
+      map['full_name'],
+      map['entity'],
+      map['school'],
+      map['institution'],
+      map['education_entity'],
+    ]);
   }
 
   String _formatarDataAtualizacao(String? dateTimeString) {

@@ -57,6 +57,7 @@ class TriagemService {
 
     // Verificar se já temos cache para este educando
     if (_respostasCache.containsKey(educandoId)) {
+      await _carregarRespostasDoBackend(educandoId);
       return;
     }
 
@@ -67,7 +68,7 @@ class TriagemService {
 
     for (var secao in secoesCopia) {
       for (var pergunta in secao.perguntas) {
-        final key = '${_storageEducandoKey}${educandoId}_${pergunta.codigo}';
+        final key = '$_storageEducandoKey${educandoId}_${pergunta.codigo}';
         final respostaString = prefs.getString(key);
 
         if (respostaString != null) {
@@ -85,6 +86,57 @@ class TriagemService {
     }
 
     _respostasCache[educandoId] = secoesCopia;
+    await _carregarRespostasDoBackend(educandoId);
+  }
+
+  Future<void> _carregarRespostasDoBackend(String educandoId) async {
+    try {
+      final triages = await _apiService.getChildTriages(educandoId);
+      if (triages.isEmpty) return;
+
+      final triage = triages.first;
+      final secoes = _respostasCache[educandoId];
+      if (secoes == null) return;
+
+      for (final secao in secoes) {
+        final sectionKey = _mapearSecaoParaApi(secao.codigo);
+        final sectionData = triage[sectionKey];
+        if (sectionData is! Map) continue;
+
+        final data = Map<String, dynamic>.from(sectionData);
+        for (final pergunta in secao.perguntas) {
+          final backendKey = pergunta.codigoBackend;
+          if (backendKey.isEmpty || !data.containsKey(backendKey)) continue;
+
+          final value = data[backendKey];
+          if (value == null || value.toString().isEmpty) continue;
+
+          final resposta = value.toString();
+          if (pergunta.tipo == TipoPergunta.register) {
+            pergunta.setResposta(
+              'resposta_aberta',
+              respostaAbertaValor: resposta,
+            );
+            await _salvarRespostaLocal(
+              educandoId,
+              pergunta.codigo,
+              'resposta_aberta',
+              resposta,
+            );
+          } else {
+            pergunta.setResposta(resposta);
+            await _salvarRespostaLocal(
+              educandoId,
+              pergunta.codigo,
+              resposta,
+              null,
+            );
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Erro ao carregar respostas do backend: $e');
+    }
   }
 
   /// Criar uma cópia profunda de uma seção
@@ -258,7 +310,7 @@ class TriagemService {
     String? respostaAberta,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = '${_storageEducandoKey}${educandoId}_$perguntaCodigo';
+    final key = '$_storageEducandoKey${educandoId}_$perguntaCodigo';
 
     final respostaData = {
       'valor': valor,
@@ -342,7 +394,7 @@ class TriagemService {
 
   Future<void> _limparStorageEducando(String educandoId) async {
     final prefs = await SharedPreferences.getInstance();
-    final prefix = '${_storageEducandoKey}${educandoId}_';
+    final prefix = '$_storageEducandoKey${educandoId}_';
     final keys = prefs.getKeys();
 
     for (var key in keys) {
@@ -373,8 +425,25 @@ class TriagemService {
         return;
       }
 
-      // Processar fila...
-      // (implementar conforme necessário)
+      final secoesPendentes = <String, Set<String>>{};
+      for (final item in queue) {
+        final educandoId = item['educandoId']?.toString();
+        final perguntaCodigo = item['perguntaCodigo']?.toString();
+        if (educandoId == null || perguntaCodigo == null) continue;
+
+        final secao = _buscarSecaoDaPergunta(educandoId, perguntaCodigo);
+        if (secao == null) continue;
+
+        secoesPendentes
+            .putIfAbsent(educandoId, () => <String>{})
+            .add(secao.codigo);
+      }
+
+      for (final entry in secoesPendentes.entries) {
+        for (final secaoCodigo in entry.value) {
+          await enviarSecaoCompleta(entry.key, secaoCodigo);
+        }
+      }
 
       await prefs.remove(_syncQueueKey);
     } catch (e) {
@@ -429,7 +498,84 @@ class TriagemService {
   }
 
   Future<void> enviarSecaoCompleta(String childId, String secaoCodigo) async {
-    // Implementar conforme necessário
+    final secao = buscarSecaoPorCodigo(childId, secaoCodigo);
+    if (secao == null) return;
+
+    final payload = <String, dynamic>{};
+    for (final pergunta in secao.perguntas) {
+      if (!pergunta.temResposta || pergunta.codigoBackend.isEmpty) continue;
+
+      final valor = pergunta.respostaExibida;
+      if (valor.isNotEmpty) {
+        payload[pergunta.codigoBackend] = valor;
+      }
+    }
+
+    if (payload.isEmpty) return;
+
+    final sectionKey = _mapearSecaoParaApi(secao.codigo);
+
+    await _apiService.submitSectionPayload(
+      childId: childId,
+      sectionKey: sectionKey,
+      payload: _normalizarPayloadParaApi(sectionKey, payload),
+    );
+    debugPrint('✅ Secção ${secao.codigo} enviada para o backend');
+  }
+
+  Map<String, dynamic> _normalizarPayloadParaApi(
+    String sectionKey,
+    Map<String, dynamic> payload,
+  ) {
+    if (sectionKey != 'school_history') return payload;
+
+    final normalized = Map<String, dynamic>.from(payload);
+    const aliases = {
+      'frequencia_regular': 'has_regular_attendance',
+      'retencao_escolar': 'has_grade_retention',
+      'escola_anterior': 'frequentou_escola_anterior',
+      'lingua_familiar': 'home_language',
+    };
+
+    for (final entry in aliases.entries) {
+      final value = normalized.remove(entry.key);
+      if (value != null) {
+        normalized[entry.value] = value;
+      }
+    }
+
+    return normalized;
+  }
+
+  SecaoTriagem? _buscarSecaoDaPergunta(
+    String educandoId,
+    String perguntaCodigo,
+  ) {
+    final secoes = _respostasCache[educandoId];
+    if (secoes == null) return null;
+
+    for (final secao in secoes) {
+      if (secao.perguntas.any(
+        (pergunta) => pergunta.codigo == perguntaCodigo,
+      )) {
+        return secao;
+      }
+    }
+    return null;
+  }
+
+  String _mapearSecaoParaApi(String codigo) {
+    const map = {
+      'I': 'school_history',
+      'II': 'vision',
+      'III': 'hearing',
+      'IV': 'mobility',
+      'V': 'cognition',
+      'VI': 'communication',
+      'VII': 'autonomy',
+      'VIII': 'mental_health',
+    };
+    return map[codigo] ?? codigo;
   }
 
   Future<void> dispose() async {

@@ -8,7 +8,6 @@ typedef TokenExpiredCallback = Future<void> Function();
 
 class ApiService {
   static String get _baseUrl => EnvConfig.baseUrl;
-  static int get _timeout => EnvConfig.timeout;
 
   final http.Client _client = http.Client();
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
@@ -450,6 +449,28 @@ class ApiService {
   }
 
   // ==================== GUARDIAN TRIAGE ENDPOINTS (NESTED STRUCTURE) ====================
+
+  Future<Map<String, dynamic>> submitGuardianTriageSection({
+    required String childId,
+    required String endpoint,
+    required String sectionKey,
+    required Map<String, dynamic> payload,
+  }) async {
+    final headers = await _getHeaders(requiresAuth: true);
+
+    final body = {'child_id': childId, sectionKey: payload};
+
+    debugPrint('📡 API: POST $_baseUrl/api/guardian/$endpoint');
+    debugPrint('📡 Body: $body');
+
+    final response = await _client.post(
+      Uri.parse('$_baseUrl/api/guardian/$endpoint'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+
+    return _handleResponse(response);
+  }
 
   /// Submeter historial escolar (Secção I) - Formato correto com objeto aninhado
   Future<Map<String, dynamic>> submitSchoolHistory({
