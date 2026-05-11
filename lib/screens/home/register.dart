@@ -109,35 +109,22 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
       final escolasResponse = await _apiService.getSchools();
       debugPrint('📡 Resposta escolas: $escolasResponse');
 
-      if (escolasResponse.containsKey('data')) {
-        final data = escolasResponse['data'];
-        if (data is List) {
-          setState(() {
-            _escolas = data
-                .map(
-                  (e) => {
-                    'id': e['id']?.toString() ?? '',
-                    'name': e['name'] ?? 'Sem nome',
-                  },
-                )
-                .toList();
-            _isLoadingEscolas = false;
-          });
-          debugPrint('✅ Carregadas ${_escolas.length} escolas');
-        } else {
-          setState(() {
-            _isLoadingEscolas = false;
-            _erroEscolas = 'Nenhuma escola encontrada';
-          });
-        }
-      } else {
-        setState(() {
-          _isLoadingEscolas = false;
-          _erroEscolas = 'Erro ao carregar escolas';
-        });
-      }
+      final escolas = _extrairListaDaResposta(escolasResponse, [
+        'schools',
+        'entities',
+        'items',
+      ]).map(_normalizarOpcao).where(_opcaoValida).toList();
+
+      if (!mounted) return;
+      setState(() {
+        _escolas = escolas;
+        _isLoadingEscolas = false;
+        _erroEscolas = escolas.isEmpty ? 'Nenhuma escola encontrada' : null;
+      });
+      debugPrint('✅ Carregadas ${_escolas.length} escolas');
     } catch (e) {
       debugPrint('❌ Erro ao carregar escolas: $e');
+      if (!mounted) return;
       setState(() {
         _isLoadingEscolas = false;
         _erroEscolas = 'Erro ao carregar escolas';
@@ -150,40 +137,87 @@ class _RegisterEducandoScreenState extends State<RegisterEducandoScreen> {
       final classesResponse = await _apiService.getGrades();
       debugPrint('📡 Resposta classes: $classesResponse');
 
-      if (classesResponse.containsKey('data')) {
-        final data = classesResponse['data'];
-        if (data is List) {
-          setState(() {
-            _classes = data
-                .map(
-                  (c) => {
-                    'id': c['id']?.toString() ?? '',
-                    'name': c['name'] ?? 'Sem nome',
-                  },
-                )
-                .toList();
-            _isLoadingClasses = false;
-          });
-          debugPrint('✅ Carregadas ${_classes.length} classes');
-        } else {
-          setState(() {
-            _isLoadingClasses = false;
-            _erroClasses = 'Nenhuma classe encontrada';
-          });
-        }
-      } else {
-        setState(() {
-          _isLoadingClasses = false;
-          _erroClasses = 'Erro ao carregar classes';
-        });
-      }
+      final classes = _extrairListaDaResposta(classesResponse, [
+        'grades',
+        'classes',
+        'items',
+      ]).map(_normalizarOpcao).where(_opcaoValida).toList();
+
+      if (!mounted) return;
+      setState(() {
+        _classes = classes;
+        _isLoadingClasses = false;
+        _erroClasses = classes.isEmpty ? 'Nenhuma classe encontrada' : null;
+      });
+      debugPrint('✅ Carregadas ${_classes.length} classes');
     } catch (e) {
       debugPrint('❌ Erro ao carregar classes: $e');
+      if (!mounted) return;
       setState(() {
         _isLoadingClasses = false;
         _erroClasses = 'Erro ao carregar classes';
       });
     }
+  }
+
+  List<dynamic> _extrairListaDaResposta(
+    Map<String, dynamic> response,
+    List<String> possibleKeys,
+  ) {
+    final rootData = response['data'];
+
+    if (rootData is List) return rootData;
+    if (rootData is Map<String, dynamic>) {
+      final nestedData = rootData['data'];
+      if (nestedData is List) return nestedData;
+
+      for (final key in possibleKeys) {
+        final value = rootData[key];
+        if (value is List) return value;
+      }
+    }
+
+    for (final key in possibleKeys) {
+      final value = response[key];
+      if (value is List) return value;
+    }
+
+    return [];
+  }
+
+  Map<String, dynamic> _normalizarOpcao(dynamic item) {
+    if (item is! Map) return {'id': '', 'name': ''};
+
+    final map = Map<String, dynamic>.from(item);
+    final entity = map['entity'] is Map
+        ? Map<String, dynamic>.from(map['entity'])
+        : null;
+    final grade = map['grade'] is Map
+        ? Map<String, dynamic>.from(map['grade'])
+        : null;
+    final source = entity ?? grade ?? map;
+
+    final id =
+        source['id'] ??
+        source['uuid'] ??
+        map['id'] ??
+        map['entity_id'] ??
+        map['grade_id'] ??
+        map['value'];
+    final name =
+        source['name'] ??
+        source['full_name'] ??
+        source['title'] ??
+        source['label'] ??
+        map['name'] ??
+        map['label'];
+
+    return {'id': id?.toString() ?? '', 'name': name?.toString().trim() ?? ''};
+  }
+
+  bool _opcaoValida(Map<String, dynamic> option) {
+    return option['id'].toString().isNotEmpty &&
+        option['name'].toString().isNotEmpty;
   }
 
   void _addFocusListeners() {
