@@ -51,7 +51,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyDOMV2Poc_XXBFENxLwloifyzPCQ8UlQy4',
-    appId: '1:365652188103:android:f8af822ab19548e9a197e2',
+    appId: '1:365652188103:android:379d49369ba0976da197e2',
     messagingSenderId: '365652188103',
     projectId: 'plasir-app',
     storageBucket: 'plasir-app.firebasestorage.app',
@@ -59,11 +59,11 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyD7Fr6eEVRk9t6KQ_VZMCtjlADcz0Miq8k',
-    appId: '1:365652188103:ios:e7b690841a422456a197e2',
+    appId: '1:365652188103:ios:125beccd3f7bf3c4a197e2',
     messagingSenderId: '365652188103',
     projectId: 'plasir-app',
     storageBucket: 'plasir-app.firebasestorage.app',
-    iosBundleId: 'com.dondzalandia.plasir',
+    iosBundleId: 'com.plasir.app',
   );
 
 }

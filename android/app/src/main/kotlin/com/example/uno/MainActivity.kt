@@ -1,4 +1,4 @@
-package com.dondzalandia.plasir
+package com.plasir.app
 
 import io.flutter.embedding.android.FlutterActivity
 
