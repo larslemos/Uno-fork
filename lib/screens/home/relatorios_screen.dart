@@ -502,7 +502,6 @@ class EducandoRelatorio {
     return 'Não iniciada';
   }
 }
-
 // ============================================================
 // TELA DE DETALHE DO RELATÓRIO
 // ============================================================
@@ -559,6 +558,7 @@ class RelatorioDetalheScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
 
+            // CONTAINER 1 - INFORMAÇÕES DO ALUNO
             Container(
               width: double.infinity,
               decoration: BoxDecoration(
@@ -735,8 +735,382 @@ class RelatorioDetalheScreen extends StatelessWidget {
                 ],
               ),
             ),
+
+            const SizedBox(height: 16),
+
+            // CONTAINER 2 - SINALIZAÇÕES (Borda Vermelha)
+            IntrinsicHeight(
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: const Color.fromARGB(255, 245, 240, 230),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      width: 6,
+                      decoration: const BoxDecoration(
+                        color: Colors.red,
+                        borderRadius: BorderRadius.only(
+                          topLeft: Radius.circular(16),
+                          bottomLeft: Radius.circular(16),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        '10',
+                        style: GoogleFonts.poppins(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.red,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Sinalizações',
+                              style: GoogleFonts.poppins(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF1F294E),
+                              ),
+                            ),
+                            Text(
+                              'itens sinalizados',
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // CONTAINER 3 - SECÇÕES COM ALERTA (Borda Laranja)
+            IntrinsicHeight(
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: const Color.fromARGB(255, 245, 240, 230),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      width: 6,
+                      decoration: const BoxDecoration(
+                        color: Colors.orange,
+                        borderRadius: BorderRadius.only(
+                          topLeft: Radius.circular(16),
+                          bottomLeft: Radius.circular(16),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        '4',
+                        style: GoogleFonts.poppins(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.orange,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Secções com alerta',
+                              style: GoogleFonts.poppins(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF1F294E),
+                              ),
+                            ),
+                            Text(
+                              '4 de 8 avaliados',
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // CONTAINER 4 - ENCAMINHAMENTOS (Borda Azul)
+            IntrinsicHeight(
+              child: Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: const Color.fromARGB(255, 245, 240, 230),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      width: 6,
+                      decoration: const BoxDecoration(
+                        color: Colors.blue,
+                        borderRadius: BorderRadius.only(
+                          topLeft: Radius.circular(16),
+                          bottomLeft: Radius.circular(16),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        '4',
+                        style: GoogleFonts.poppins(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.blue,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Encaminhamentos',
+                              style: GoogleFonts.poppins(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF1F294E),
+                              ),
+                            ),
+                            Text(
+                              'recomendados',
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 32),
+
+            // NOVO TÍTULO - RESULTADOS POR SEÇÃO
+            Text(
+              'Resultados por Secção',
+              style: GoogleFonts.poppins(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF1F294E),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Desempenho detalhado por domínio funcional',
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: Colors.grey[600],
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // LISTA DAS 8 SEÇÕES (UMA EM CADA LINHA)
+            _buildSecaoLinha(
+              icon: Localfiles.his,
+              titulo: 'Histórico Escolar',
+              questoes: '10/10 questões respondidas',
+              cor: const Color(0xFFE6993B),
+            ),
+            const SizedBox(height: 12),
+            _buildSecaoLinha(
+              icon: Localfiles.eye2,
+              titulo: 'Visão',
+              questoes: '8/10 questões respondidas',
+              cor: const Color(0xFFE6993B),
+            ),
+            const SizedBox(height: 12),
+            _buildSecaoLinha(
+              icon: Localfiles.ear,
+              titulo: 'Audição',
+              questoes: '10/10 questões respondidas',
+              cor: const Color(0xFFE6993B),
+            ),
+            const SizedBox(height: 12),
+            _buildSecaoLinha(
+              icon: Localfiles.com,
+              titulo: 'Comunicação e Linguagem',
+              questoes: '7/10 questões respondidas',
+              cor: const Color(0xFFE6993B),
+            ),
+            const SizedBox(height: 12),
+            _buildSecaoLinha(
+              icon: Localfiles.av,
+              titulo: 'Avaliação Cognitiva e Funcional',
+              questoes: '9/10 questões respondidas',
+              cor: const Color(0xFFE6993B),
+            ),
+            const SizedBox(height: 12),
+            _buildSecaoLinha(
+              icon: Localfiles.mob,
+              titulo: 'Mobilidade e Motricidade',
+              questoes: '10/10 questões respondidas',
+              cor: const Color(0xFFE6993B),
+            ),
+            const SizedBox(height: 12),
+            _buildSecaoLinha(
+              icon: Localfiles.auto,
+              titulo: 'Autonomia Funcional',
+              questoes: '6/10 questões respondidas',
+              cor: const Color(0xFFE6993B),
+            ),
+            const SizedBox(height: 12),
+            _buildSecaoLinha(
+              icon: Localfiles.sm,
+              titulo: 'Saúde Mental',
+              questoes: '8/10 questões respondidas',
+              cor: const Color(0xFFE6993B),
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildSecaoLinha({
+    required String icon,
+    required String titulo,
+    required String questoes,
+    required Color cor,
+  }) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: const Color.fromARGB(255, 245, 240, 230),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: const Color.fromARGB(155, 158, 158, 158),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          // Ícone
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(shape: BoxShape.circle),
+              child: Image.asset(
+                icon,
+                width: 22,
+                height: 22,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) => Icon(
+                  Icons.folder_outlined,
+                  size: 20,
+                  color: const Color(0xFF1F294E),
+                ),
+              ),
+            ),
+          ),
+          // Título e questões
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  titulo,
+                  style: GoogleFonts.poppins(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF1F294E),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  questoes,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    color: Colors.grey[600],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Bolinha laranja e seta para baixo
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(color: cor, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 16,
+                  color: Colors.grey[600],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

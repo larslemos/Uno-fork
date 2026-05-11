@@ -149,38 +149,30 @@ class TriagemApiService {
     required String childId,
     String? observations,
   }) async {
-    // Buscar triagens da criança
-    final triages = await getChildTriages(childId);
+    debugPrint(
+      'ℹ️ API mobile guardian não documenta endpoint para marcar triagem como completa.',
+    );
 
-    if (triages.isNotEmpty) {
-      // Pega a triagem mais recente
-      final triageId = triages.first['id'];
+    final data = <String, dynamic>{'child_id': childId, 'is_complete': true};
 
-      return await _apiService.updateTriage(
-        triageId.toString(),
-        markAsComplete: true,
-        observations: observations,
-      );
-    } else {
-      // Se não existir triagem, cria uma nova
-      return await _apiService.createTriage(
-        childId: childId,
-        markAsComplete: true,
-        observations: observations,
-      );
+    if (observations != null) {
+      data['observations'] = observations;
     }
+
+    return {
+      'message': 'Triagem concluída localmente na app guardian.',
+      'data': data,
+    };
   }
 
   /// Buscar triagens da criança
   Future<List<Map<String, dynamic>>> getChildTriages(String childId) async {
     try {
-      final response = await _apiService.getTriages(childId: childId);
+      final response = await _apiService.getChildDetails(childId);
       if (response.containsKey('data')) {
         final data = response['data'];
-        if (data is List) {
-          return List<Map<String, dynamic>>.from(data);
-        } else if (data is Map && data.containsKey('data')) {
-          return List<Map<String, dynamic>>.from(data['data']);
+        if (data is Map && data['triages'] is List) {
+          return List<Map<String, dynamic>>.from(data['triages']);
         }
       }
       return [];
@@ -214,7 +206,11 @@ class TriagemApiService {
       'communication': 'communication',
       'autonomy': 'autonomy',
     };
-    return endpoints[sectionKey] ?? sectionKey.replaceAll('_', '-');
+    final endpoint = endpoints[sectionKey];
+    if (endpoint == null) {
+      throw ApiException('Secção não suportada pela API mobile: $sectionKey');
+    }
+    return endpoint;
   }
 
   /// Criar nova triagem (caso não exista)

@@ -96,7 +96,7 @@ class ParabensScreen extends StatelessWidget {
                   width: 300,
                   child: ElevatedButton(
                     onPressed: () {
-                      Navigator.of(context).popUntil((route) => route.isFirst);
+                      onVoltar();
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF1F294E),

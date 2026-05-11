@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'dart:math' as math;
 import '../../models/triagem_models.dart';
 import '../../services/triagem_service.dart';
+import 'parabens_screen.dart';
 
 class SecaoPerguntasScreen extends StatefulWidget {
   final String educandoId;
@@ -109,6 +110,19 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
       return;
     }
 
+    OpcaoResposta? opcaoSelecionada;
+    for (final opcao in perguntaAtual.opcoes) {
+      if (opcao.valor == perguntaAtual.respostaSelecionada) {
+        opcaoSelecionada = opcao;
+        break;
+      }
+    }
+
+    if (_deveFinalizarSecao(opcaoSelecionada)) {
+      _finalizarSecao();
+      return;
+    }
+
     if (_currentIndex < _perguntasVisiveis.length - 1) {
       setState(() {
         _currentIndex++;
@@ -116,6 +130,17 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
     } else {
       _finalizarSecao();
     }
+  }
+
+  bool _deveFinalizarSecao(OpcaoResposta? opcao) {
+    if (opcao == null) return false;
+    if (opcao.fimDaSessao) return true;
+
+    final proximaAcao = opcao.proximaAcao;
+    if (proximaAcao == null) return false;
+
+    return proximaAcao.startsWith('avancar_secao_') ||
+        proximaAcao.startsWith('concluir_secao_');
   }
 
   Future<void> _finalizarSecao() async {
@@ -127,6 +152,10 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
     try {
       // Apenas enviar as respostas - NÃO finalizar a triagem
       await _enviarSecaoParaBackend();
+      await _triagemService.marcarSecaoConcluida(
+        widget.educandoId,
+        widget.secao.codigo,
+      );
       widget.onProgressAtualizado();
 
       if (!mounted) return;
@@ -144,7 +173,28 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
       );
 
       if (mounted) {
-        Navigator.pop(context);
+        if (widget.isLastSecao) {
+          try {
+            await _triagemService.finalizarTriagem(widget.educandoId);
+          } catch (e) {
+            debugPrint('❌ Erro ao marcar triagem como completa: $e');
+          }
+
+          if (!mounted) return;
+
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ParabensScreen(
+                educandoNome: widget.educandoNome,
+                educandoId: widget.educandoId,
+                onVoltar: () => Navigator.pop(context),
+              ),
+            ),
+          );
+        } else {
+          Navigator.pop(context);
+        }
       }
     } catch (e) {
       setState(() {

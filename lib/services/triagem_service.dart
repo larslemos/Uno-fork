@@ -16,12 +16,14 @@ class TriagemService {
   static const String _perguntasPath = 'assets/data/perguntas_triagem.json';
   static const String _storageEducandoKey = 'triagem_educando_';
   static const String _syncQueueKey = 'triagem_sync_queue';
+  static const String _completedSectionPrefix = 'completed_secao_';
 
   // Cache das perguntas (é global, não muda por educando)
   List<SecaoTriagem>? _secoes;
 
   // Cache de respostas por educando - CHAVE: educandoId
   final Map<String, List<SecaoTriagem>> _respostasCache = {};
+  final Map<String, Set<String>> _secoesConcluidasCache = {};
 
   bool _isSyncing = false;
 
@@ -36,17 +38,42 @@ class TriagemService {
       final jsonString = await rootBundle.loadString(_perguntasPath);
       final Map<String, dynamic> data = json.decode(jsonString);
 
-      _secoes =
+      final secoes =
           (data['secoes'] as List?)
               ?.map((s) => SecaoTriagem.fromJson(s))
               .toList() ??
           [];
+
+      _secoes = _unirSecoesDuplicadas(secoes);
 
       return _secoes!;
     } catch (e) {
       debugPrint('Erro ao carregar perguntas: $e');
       return [];
     }
+  }
+
+  List<SecaoTriagem> _unirSecoesDuplicadas(List<SecaoTriagem> secoes) {
+    final merged = <String, SecaoTriagem>{};
+
+    for (final secao in secoes) {
+      final existing = merged[secao.codigo];
+      if (existing == null) {
+        merged[secao.codigo] = secao;
+        continue;
+      }
+
+      merged[secao.codigo] = SecaoTriagem(
+        codigo: existing.codigo,
+        nome: existing.nome,
+        ordem: existing.ordem,
+        perguntas: [...existing.perguntas, ...secao.perguntas],
+      );
+    }
+
+    final result = merged.values.toList()
+      ..sort((a, b) => a.ordem.compareTo(b.ordem));
+    return result;
   }
 
   /// Carregar respostas salvas para um educando específico
@@ -65,6 +92,7 @@ class TriagemService {
     final secoesCopia = _secoes!.map((secao) => _copiaSecao(secao)).toList();
 
     final prefs = await SharedPreferences.getInstance();
+    _carregarSecoesConcluidasDoStorage(educandoId, prefs);
 
     for (var secao in secoesCopia) {
       for (var pergunta in secao.perguntas) {
@@ -87,6 +115,20 @@ class TriagemService {
 
     _respostasCache[educandoId] = secoesCopia;
     await _carregarRespostasDoBackend(educandoId);
+  }
+
+  void _carregarSecoesConcluidasDoStorage(
+    String educandoId,
+    SharedPreferences prefs,
+  ) {
+    final prefix = '$_storageEducandoKey$educandoId$_completedSectionPrefix';
+    final completed = prefs
+        .getKeys()
+        .where((key) => key.startsWith(prefix) && (prefs.getBool(key) ?? false))
+        .map((key) => key.replaceFirst(prefix, ''))
+        .toSet();
+
+    _secoesConcluidasCache[educandoId] = completed;
   }
 
   Future<void> _carregarRespostasDoBackend(String educandoId) async {
@@ -321,6 +363,24 @@ class TriagemService {
     await prefs.setString(key, json.encode(respostaData));
   }
 
+  Future<void> marcarSecaoConcluida(
+    String educandoId,
+    String secaoCodigo,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key =
+        '$_storageEducandoKey$educandoId$_completedSectionPrefix$secaoCodigo';
+
+    await prefs.setBool(key, true);
+    _secoesConcluidasCache
+        .putIfAbsent(educandoId, () => <String>{})
+        .add(secaoCodigo);
+  }
+
+  bool isSecaoConcluida(String educandoId, String secaoCodigo) {
+    return _secoesConcluidasCache[educandoId]?.contains(secaoCodigo) ?? false;
+  }
+
   // ============================================================
   // ESTATÍSTICAS POR EDUCANDO
   // ============================================================
@@ -484,17 +544,12 @@ class TriagemService {
   }
 
   Future<void> finalizarTriagem(String childId, {String? observations}) async {
-    try {
-      await _sincronizarBackend();
-      await _apiService.completeTriage(
-        childId: childId,
-        observations: observations,
-      );
-      debugPrint('✅ Triagem finalizada com sucesso!');
-    } catch (e) {
-      debugPrint('❌ Erro ao finalizar triagem: $e');
-      rethrow;
-    }
+    await _sincronizarBackend();
+    await _apiService.completeTriage(
+      childId: childId,
+      observations: observations,
+    );
+    debugPrint('✅ Triagem finalizada na app guardian');
   }
 
   Future<void> enviarSecaoCompleta(String childId, String secaoCodigo) async {
@@ -514,28 +569,32 @@ class TriagemService {
     if (payload.isEmpty) return;
 
     final sectionKey = _mapearSecaoParaApi(secao.codigo);
+    if (!_isSecaoSuportadaPelaApiMobile(sectionKey)) {
+      debugPrint('ℹ️ Secção $sectionKey guardada localmente na app guardian.');
+      return;
+    }
+
+    final apiPayload = _prepararPayloadParaApi(sectionKey, payload);
+    if (apiPayload.isEmpty) return;
 
     await _apiService.submitSectionPayload(
       childId: childId,
       sectionKey: sectionKey,
-      payload: _normalizarPayloadParaApi(sectionKey, payload),
+      payload: apiPayload,
     );
     debugPrint('✅ Secção ${secao.codigo} enviada para o backend');
   }
 
-  Map<String, dynamic> _normalizarPayloadParaApi(
+  bool _isSecaoSuportadaPelaApiMobile(String sectionKey) {
+    return _camposPermitidosPorSecao.containsKey(sectionKey);
+  }
+
+  Map<String, dynamic> _prepararPayloadParaApi(
     String sectionKey,
     Map<String, dynamic> payload,
   ) {
-    if (sectionKey != 'school_history') return payload;
-
     final normalized = Map<String, dynamic>.from(payload);
-    const aliases = {
-      'frequencia_regular': 'has_regular_attendance',
-      'retencao_escolar': 'has_grade_retention',
-      'escola_anterior': 'frequentou_escola_anterior',
-      'lingua_familiar': 'home_language',
-    };
+    final aliases = _aliasesPorSecao[sectionKey] ?? const <String, String>{};
 
     for (final entry in aliases.entries) {
       final value = normalized.remove(entry.key);
@@ -544,8 +603,87 @@ class TriagemService {
       }
     }
 
+    final allowedFields = _camposPermitidosPorSecao[sectionKey];
+    if (allowedFields == null) return {};
+
+    normalized.removeWhere((key, value) {
+      return !allowedFields.contains(key) ||
+          value == null ||
+          value.toString().isEmpty;
+    });
     return normalized;
   }
+
+  static const Map<String, Set<String>> _camposPermitidosPorSecao = {
+    'school_history': {
+      'has_regular_attendance',
+      'has_grade_retention',
+      'frequentou_escola_anterior',
+      'home_language',
+      'distance_home_school',
+    },
+    'vision': {
+      'dificuldade_geral',
+      'usa_auxilio',
+      'tipo_auxilio_visual',
+      'identifica_expressoes_faciais',
+      'interpreta_simbolos_escolares',
+    },
+    'hearing': {
+      'dificuldade',
+      'usa_aparelho',
+      'leitura_labial',
+      'repeticao_para_compreender',
+    },
+    'mobility': {
+      'mob_entry',
+      'dificuldade_escadas',
+      'usa_dispositivo',
+      'motricidade_fina',
+      'mob_evita_tarefas',
+    },
+    'cognition': {
+      'cog_entry',
+      'cog_a_entry',
+      'dificuldade_concentracao',
+      'cog_b_entry',
+      'cog_c_entry',
+      'leitura_fluente',
+    },
+    'communication': {
+      'com_entry',
+      'com_a_entry',
+      'dificuldade_expressao_oral',
+      'com_b_entry',
+      'com_c_entry',
+      'usa_linguagem_alternativa',
+      'linguagem_alternativa',
+    },
+    'autonomy': {
+      'aut_entry',
+      'dificuldade_autocuidado',
+      'autonomia_alimentacao',
+      'autocuidado_higiene',
+      'usa_apoio_autocuidado',
+      'sinais_regressao',
+    },
+  };
+
+  static const Map<String, Map<String, String>> _aliasesPorSecao = {
+    'school_history': {
+      'frequencia_regular': 'has_regular_attendance',
+      'retencao_escolar': 'has_grade_retention',
+      'escola_anterior': 'frequentou_escola_anterior',
+      'lingua_familiar': 'home_language',
+    },
+    'hearing': {'aud_dificuldade_geral': 'dificuldade'},
+    'autonomy': {
+      'alimentacao_autonoma': 'autonomia_alimentacao',
+      'higiene_autonoma': 'autocuidado_higiene',
+      'usa_adaptacoes_autocuidado': 'usa_apoio_autocuidado',
+      'regressao_comportamental': 'sinais_regressao',
+    },
+  };
 
   SecaoTriagem? _buscarSecaoDaPergunta(
     String educandoId,
