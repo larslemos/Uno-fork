@@ -239,13 +239,39 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
     });
 
     for (final triage in maps) {
-      final section = _asMap(triage[backendKey]);
+      final section = _extrairSecaoDoBackend(triage, backendKey);
       if (section == null || section.isEmpty) continue;
 
       final hasData = section.values.any(
         (value) => value != null && value.toString().trim().isNotEmpty,
       );
       if (hasData) return section;
+    }
+
+    return null;
+  }
+
+  Map<String, dynamic>? _extrairSecaoDoBackend(
+    Map<String, dynamic> triage,
+    String backendKey,
+  ) {
+    final directSection = _asMap(triage[backendKey]);
+    if (directSection != null) return directSection;
+
+    final wgss = _asMap(triage['wgss_screening']);
+    if (wgss == null) return null;
+
+    final nestedSection = _asMap(wgss[backendKey]);
+    if (nestedSection != null) return nestedSection;
+
+    for (final alias in _aliasesDeSecaoNoBackend[backendKey] ?? const []) {
+      final aliasSection = _asMap(wgss[alias]);
+      if (aliasSection != null) return aliasSection;
+    }
+
+    final fields = _camposPorSecaoBackend[backendKey];
+    if (fields != null && fields.any((field) => wgss.containsKey(field))) {
+      return wgss;
     }
 
     return null;
@@ -668,25 +694,71 @@ const List<SecaoRelatorioDef> _secaoDefs = [
       'sinais_regressao',
     ],
   ),
-  SecaoRelatorioDef(
-    codigo: 'VIII',
-    titulo: 'Saúde Mental',
-    backendKey: 'mental_health',
-    icon: Localfiles.sm,
-    campos: [
-      'sm_a_entry',
-      'sm_b_entry',
-      'sm_c_entry',
-      'sm_d_entry',
-      'sm_e_entry',
-      'sm_recusa_actividades',
-      'sm_evita_colegas',
-      'sm_apagado_energia',
-      'sm_perturbado_mudancas',
-      'sm_nao_brinca',
-    ],
-  ),
 ];
+
+const Map<String, List<String>> _aliasesDeSecaoNoBackend = {
+  'vision': ['visual', 'visao', 'vision_screening'],
+  'hearing': ['audicao', 'hearing_screening'],
+  'mobility': ['mobilidade', 'mobility_screening'],
+  'cognition': ['cognicao', 'cognition_screening'],
+  'communication': ['comunicacao', 'communication_screening'],
+  'autonomy': ['autonomia', 'autonomy_screening'],
+};
+
+const Map<String, List<String>> _camposPorSecaoBackend = {
+  'school_history': [
+    'has_regular_attendance',
+    'has_grade_retention',
+    'frequentou_escola_anterior',
+    'home_language',
+    'distance_home_school',
+  ],
+  'vision': [
+    'dificuldade_geral',
+    'usa_auxilio',
+    'tipo_auxilio_visual',
+    'identifica_expressoes_faciais',
+    'interpreta_simbolos_escolares',
+  ],
+  'hearing': [
+    'dificuldade',
+    'usa_aparelho',
+    'leitura_labial',
+    'repeticao_para_compreender',
+  ],
+  'mobility': [
+    'mob_entry',
+    'dificuldade_escadas',
+    'usa_dispositivo',
+    'motricidade_fina',
+    'mob_evita_tarefas',
+  ],
+  'cognition': [
+    'cog_entry',
+    'cog_a_entry',
+    'dificuldade_concentracao',
+    'cog_b_entry',
+    'cog_c_entry',
+    'leitura_fluente',
+  ],
+  'communication': [
+    'com_entry',
+    'com_a_entry',
+    'dificuldade_expressao_oral',
+    'com_b_entry',
+    'com_c_entry',
+    'usa_linguagem_alternativa',
+    'linguagem_alternativa',
+  ],
+  'autonomy': [
+    'aut_entry',
+    'dificuldade_autocuidado',
+    'autonomia_alimentacao',
+    'autocuidado_higiene',
+    'usa_apoio_autocuidado',
+    'sinais_regressao',
+  ],
+};
 
 class SecaoRelatorioDef {
   final String codigo;

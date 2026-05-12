@@ -103,12 +103,15 @@ class TriagemService {
 
       final triage = triages.first;
       debugPrint('📥 Triagem carregada do backend: ${triage.keys.toList()}');
+      _debugWgssScreening(triage);
       final secoes = _respostasCache[educandoId];
       if (secoes == null) return;
 
       for (final secao in secoes) {
         final sectionKey = _mapearSecaoParaApi(secao.codigo);
-        final sectionData = triage[sectionKey];
+        if (!_isSecaoSuportadaPelaApiMobile(sectionKey)) continue;
+
+        final sectionData = _extrairSecaoDoBackend(triage, sectionKey);
         if (sectionData is! Map) {
           debugPrint('ℹ️ Backend não devolveu dados para $sectionKey');
           continue;
@@ -147,6 +150,43 @@ class TriagemService {
       }
     } catch (e) {
       debugPrint('Erro ao carregar respostas do backend: $e');
+    }
+  }
+
+  dynamic _extrairSecaoDoBackend(
+    Map<String, dynamic> triage,
+    String sectionKey,
+  ) {
+    final directSection = triage[sectionKey];
+    if (directSection is Map) return directSection;
+
+    final wgss = triage['wgss_screening'];
+    if (wgss is Map) {
+      final wgssMap = Map<String, dynamic>.from(wgss);
+      final wgssSection = wgss[sectionKey];
+      if (wgssSection is Map) return wgssSection;
+
+      for (final alias in _aliasesDeSecaoNoBackend[sectionKey] ?? const []) {
+        final section = wgssMap[alias];
+        if (section is Map) return section;
+      }
+
+      final allowedFields = _camposPermitidosPorSecao[sectionKey];
+      if (allowedFields != null &&
+          allowedFields.any((field) => wgssMap.containsKey(field))) {
+        return wgssMap;
+      }
+    }
+
+    return directSection;
+  }
+
+  void _debugWgssScreening(Map<String, dynamic> triage) {
+    final wgss = triage['wgss_screening'];
+    if (wgss is Map) {
+      debugPrint('📥 wgss_screening do backend: ${wgss.keys.toList()}');
+    } else if (wgss != null) {
+      debugPrint('📥 wgss_screening do backend não é objeto: $wgss');
     }
   }
 
@@ -807,6 +847,15 @@ class TriagemService {
       'usa_adaptacoes_autocuidado': 'usa_apoio_autocuidado',
       'regressao_comportamental': 'sinais_regressao',
     },
+  };
+
+  static const Map<String, List<String>> _aliasesDeSecaoNoBackend = {
+    'vision': ['visual', 'visao', 'vision_screening'],
+    'hearing': ['audicao', 'hearing_screening'],
+    'mobility': ['mobilidade', 'mobility_screening'],
+    'cognition': ['cognicao', 'cognition_screening'],
+    'communication': ['comunicacao', 'communication_screening'],
+    'autonomy': ['autonomia', 'autonomy_screening'],
   };
 
   String _mapearSecaoParaApi(String codigo) {
