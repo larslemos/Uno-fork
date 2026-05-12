@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/core/api/api_service.dart';
-import 'package:uno/models/triagem_models.dart';
-import 'package:uno/services/triagem_service.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class RelatoriosScreen extends StatefulWidget {
@@ -14,7 +12,6 @@ class RelatoriosScreen extends StatefulWidget {
 
 class _RelatoriosScreenState extends State<RelatoriosScreen> {
   final ApiService _apiService = ApiService();
-  final TriagemService _triagemService = TriagemService();
 
   List<EducandoRelatorio> _educandos = [];
   bool _isLoading = true;
@@ -33,7 +30,6 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
     });
 
     try {
-      await _triagemService.carregarPerguntas();
       final response = await _apiService.getMyChildren();
 
       if (response.containsKey('data')) {
@@ -49,13 +45,9 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
           String? classeNome;
           List<dynamic> sinalizacoes = [];
           List<dynamic> sinalizacoesManuais = [];
-          List<SecaoTriagem> secoesLocais = [];
 
           // Buscar detalhes completos da criança individualmente
           if (childId != null) {
-            await _triagemService.carregarRespostasSalvas(childId);
-            secoesLocais = _triagemService.getSecoesPorEducando(childId);
-
             try {
               final childDetails = await _apiService.getChildDetails(childId);
               debugPrint('📡 Detalhes da criança $childId: $childDetails');
@@ -88,11 +80,9 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
           }
 
           final resumo = _montarResumoRelatorio(
-            childId: childId,
             triagens: triagens,
             sinalizacoes: sinalizacoes,
             sinalizacoesManuais: sinalizacoesManuais,
-            secoesLocais: secoesLocais,
           );
 
           educandos.add(
@@ -221,40 +211,25 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
   }
 
   RelatorioResumo _montarResumoRelatorio({
-    required String? childId,
     required List<dynamic> triagens,
     required List<dynamic> sinalizacoes,
     required List<dynamic> sinalizacoesManuais,
-    required List<SecaoTriagem> secoesLocais,
   }) {
     final triage = _triagemMaisRecente(triagens);
     final secoes = _secaoDefs.map((def) {
       final data = _asMap(triage?[def.backendKey]) ?? {};
-      final secaoLocal = _buscarSecaoLocal(secoesLocais, def.codigo);
-      final concluidaLocalmente =
-          childId != null &&
-          _triagemService.isSecaoConcluida(childId, def.codigo);
 
-      final respondidasBackend = def.campos.where((campo) {
+      final respondidas = def.campos.where((campo) {
         final value = data[campo];
         return value != null && value.toString().trim().isNotEmpty;
       }).length;
-      final respondidasLocais =
-          secaoLocal?.perguntas
-              .where((pergunta) => pergunta.temResposta)
-              .length ??
-          0;
-      final total = secaoLocal?.totalPerguntas ?? def.campos.length;
-      final respondidas = concluidaLocalmente
-          ? total
-          : _maiorNumero(respondidasBackend, respondidasLocais);
 
       return SecaoRelatorio(
         titulo: def.titulo,
         icon: def.icon,
         respondidas: respondidas,
-        total: total,
-        temAlerta: _secaoTemAlerta(data) || _secaoLocalTemAlerta(secaoLocal),
+        total: def.campos.length,
+        temAlerta: _secaoTemAlerta(data),
       );
     }).toList();
 
@@ -278,15 +253,6 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
           .length,
     );
   }
-
-  SecaoTriagem? _buscarSecaoLocal(List<SecaoTriagem> secoes, String codigo) {
-    for (final secao in secoes) {
-      if (secao.codigo == codigo) return secao;
-    }
-    return null;
-  }
-
-  int _maiorNumero(int a, int b) => a > b ? a : b;
 
   Map<String, dynamic>? _triagemMaisRecente(List<dynamic> triagens) {
     final maps = triagens
@@ -329,25 +295,6 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
     return data.values.any(
       (value) => valoresAlerta.contains(value?.toString()),
     );
-  }
-
-  bool _secaoLocalTemAlerta(SecaoTriagem? secao) {
-    if (secao == null) return false;
-
-    for (final pergunta in secao.perguntas) {
-      if (!pergunta.temResposta) continue;
-
-      final opcaoSelecionada = pergunta.opcoes.where(
-        (opcao) => opcao.valor == pergunta.respostaSelecionada,
-      );
-      if (opcaoSelecionada.isEmpty) continue;
-
-      final opcao = opcaoSelecionada.first;
-      if (opcao.sinaliza || opcao.severidade == Severidade.critical) {
-        return true;
-      }
-    }
-    return false;
   }
 
   String? _extractNameFromAny(List<dynamic> values) {

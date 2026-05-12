@@ -612,12 +612,74 @@ class TriagemService {
     final allowedFields = _camposPermitidosPorSecao[sectionKey];
     if (allowedFields == null) return {};
 
+    normalized.updateAll((key, value) {
+      return _normalizarValorParaApi(sectionKey, key, value);
+    });
+
     normalized.removeWhere((key, value) {
       return !allowedFields.contains(key) ||
           value == null ||
           value.toString().isEmpty;
     });
     return normalized;
+  }
+
+  dynamic _normalizarValorParaApi(
+    String sectionKey,
+    String key,
+    dynamic value,
+  ) {
+    if (value == null) return null;
+
+    final text = value.toString().trim();
+    if (text.isEmpty) return null;
+
+    if (_camposDeFrequenciaPorSecao[sectionKey]?.contains(key) ?? false) {
+      return _dificuldadeParaFrequencia(text);
+    }
+
+    if (_camposAutonomiaPorCapacidade.contains(key)) {
+      return _capacidadeParaDificuldade(text);
+    }
+
+    if (text == 'Não consegue de forma alguma') {
+      return 'Não consegue';
+    }
+
+    if (sectionKey == 'mental_health') {
+      return text;
+    }
+
+    return text;
+  }
+
+  String _dificuldadeParaFrequencia(String value) {
+    switch (value) {
+      case 'Nenhuma dificuldade':
+        return 'Nunca';
+      case 'Alguma dificuldade':
+        return 'Às vezes';
+      case 'Muita dificuldade':
+        return 'Frequentemente';
+      case 'Não consegue':
+      case 'Não consegue de forma alguma':
+        return 'Sempre';
+      default:
+        return value;
+    }
+  }
+
+  String _capacidadeParaDificuldade(String value) {
+    switch (value) {
+      case 'Sim':
+        return 'Nenhuma dificuldade';
+      case 'Parcialmente':
+        return 'Alguma dificuldade';
+      case 'Não':
+        return 'Não consegue';
+      default:
+        return value;
+    }
   }
 
   static const Map<String, Set<String>> _camposPermitidosPorSecao = {
@@ -675,6 +737,16 @@ class TriagemService {
     },
   };
 
+  static const Map<String, Set<String>> _camposDeFrequenciaPorSecao = {
+    'hearing': {'leitura_labial', 'repeticao_para_compreender'},
+    'cognition': {'dificuldade_concentracao'},
+  };
+
+  static const Set<String> _camposAutonomiaPorCapacidade = {
+    'autonomia_alimentacao',
+    'autocuidado_higiene',
+  };
+
   static const Map<String, Map<String, String>> _aliasesPorSecao = {
     'school_history': {
       'frequencia_regular': 'has_regular_attendance',
@@ -683,7 +755,12 @@ class TriagemService {
       'lingua_familiar': 'home_language',
     },
     'hearing': {'aud_dificuldade_geral': 'dificuldade'},
+    'communication': {
+      'com_d_entry': 'usa_linguagem_alternativa',
+      'tipo_caa': 'linguagem_alternativa',
+    },
     'autonomy': {
+      'aut_a_entry': 'dificuldade_autocuidado',
       'alimentacao_autonoma': 'autonomia_alimentacao',
       'higiene_autonoma': 'autocuidado_higiene',
       'usa_adaptacoes_autocuidado': 'usa_apoio_autocuidado',
