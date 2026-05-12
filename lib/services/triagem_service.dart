@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
+import 'package:uno/core/api/api_service.dart' show ValidationException;
 import 'package:uno/core/api/triagem_api_service.dart';
 import 'package:uno/models/triagem_models.dart';
 
@@ -95,18 +96,26 @@ class TriagemService {
   Future<void> _carregarRespostasDoBackend(String educandoId) async {
     try {
       final triages = await _apiService.getChildTriages(educandoId);
-      if (triages.isEmpty) return;
+      if (triages.isEmpty) {
+        debugPrint('ℹ️ Backend não devolveu triagens para $educandoId');
+        return;
+      }
 
       final triage = triages.first;
+      debugPrint('📥 Triagem carregada do backend: ${triage.keys.toList()}');
       final secoes = _respostasCache[educandoId];
       if (secoes == null) return;
 
       for (final secao in secoes) {
         final sectionKey = _mapearSecaoParaApi(secao.codigo);
         final sectionData = triage[sectionKey];
-        if (sectionData is! Map) continue;
+        if (sectionData is! Map) {
+          debugPrint('ℹ️ Backend não devolveu dados para $sectionKey');
+          continue;
+        }
 
         final data = Map<String, dynamic>.from(sectionData);
+        debugPrint('📥 Secção $sectionKey do backend: $data');
         var carregouRespostaDaSecao = false;
         for (final pergunta in secao.perguntas) {
           final backendKey = _normalizarCampoBackendParaLeitura(
@@ -119,7 +128,7 @@ class TriagemService {
           if (value == null || value.toString().isEmpty) continue;
 
           carregouRespostaDaSecao = true;
-          final resposta = value.toString();
+          final resposta = _normalizarValorBackendParaUi(value.toString());
           if (pergunta.tipo == TipoPergunta.register) {
             pergunta.setResposta(
               'resposta_aberta',
@@ -389,8 +398,6 @@ class TriagemService {
     _secoesConcluidasCache.remove(educandoId);
     _payloadsEnviadosCache.remove(educandoId);
 
-    await _apiService.createNewTriage(childId: educandoId);
-
     // Recarregar respostas a partir do backend
     await carregarRespostasSalvas(educandoId);
   }
@@ -406,11 +413,9 @@ class TriagemService {
   }
 
   Future<void> finalizarTriagem(String childId, {String? observations}) async {
-    await _apiService.completeTriage(
-      childId: childId,
-      observations: observations,
+    debugPrint(
+      'ℹ️ API mobile Guardian não documenta endpoint para marcar triagem como completa.',
     );
-    debugPrint('✅ Triagem finalizada na app guardian');
   }
 
   Future<void> enviarSecaoCompleta(String childId, String secaoCodigo) async {
@@ -431,29 +436,40 @@ class TriagemService {
 
     final sectionKey = _mapearSecaoParaApi(secao.codigo);
     if (!_isSecaoSuportadaPelaApiMobile(sectionKey)) {
-      final screeningPayload = _prepararPayloadParaScreening(
-        sectionKey,
-        payload,
+      throw Exception(
+        'A secção "${secao.nome}" não tem endpoint Guardian documentado.',
       );
-      await _apiService.submitScreeningTriageSection(
-        childId: childId,
-        sectionKey: sectionKey,
-        payload: screeningPayload,
-      );
-      _registrarPayloadEnviado(childId, secao.codigo, screeningPayload);
-      debugPrint('✅ Secção ${secao.codigo} enviada para o backend');
-      return;
     }
 
     final apiPayload = _prepararPayloadParaApi(sectionKey, payload);
     if (apiPayload.isEmpty) return;
 
-    await _apiService.submitSectionPayload(
-      childId: childId,
-      sectionKey: sectionKey,
-      payload: apiPayload,
-    );
-    _registrarPayloadEnviado(childId, secao.codigo, apiPayload);
+    debugPrint('📤 Secção ${secao.codigo} payload normalizado: $apiPayload');
+
+    try {
+      await _apiService.submitSectionPayload(
+        childId: childId,
+        sectionKey: sectionKey,
+        payload: apiPayload,
+      );
+      _registrarPayloadEnviado(childId, secao.codigo, apiPayload);
+    } on ValidationException {
+      final rawPayload = _prepararPayloadPermitidoSemNormalizar(
+        sectionKey,
+        payload,
+      );
+      if (_payloadsIguais(apiPayload, rawPayload)) rethrow;
+
+      debugPrint(
+        '📤 Retry Secção ${secao.codigo} payload original: $rawPayload',
+      );
+      await _apiService.submitSectionPayload(
+        childId: childId,
+        sectionKey: sectionKey,
+        payload: rawPayload,
+      );
+      _registrarPayloadEnviado(childId, secao.codigo, rawPayload);
+    }
     debugPrint('✅ Secção ${secao.codigo} enviada para o backend');
   }
 
@@ -499,14 +515,15 @@ class TriagemService {
         );
         final value = payload[backendKey];
         if (value == null || value.toString().isEmpty) continue;
+        final resposta = _normalizarValorBackendParaUi(value.toString());
 
         if (pergunta.tipo == TipoPergunta.register) {
           pergunta.setResposta(
             'resposta_aberta',
-            respostaAbertaValor: value.toString(),
+            respostaAbertaValor: resposta,
           );
         } else {
-          pergunta.setResposta(value.toString());
+          pergunta.setResposta(resposta);
         }
       }
 
@@ -526,6 +543,15 @@ class TriagemService {
     if (aliases == null) return codigoBackend;
 
     return aliases[codigoBackend] ?? codigoBackend;
+  }
+
+  String _normalizarValorBackendParaUi(String value) {
+    switch (value) {
+      case 'Não consegue de forma alguma':
+        return 'Não consegue';
+      default:
+        return value;
+    }
   }
 
   Map<String, dynamic> _prepararPayloadParaScreening(
@@ -572,6 +598,39 @@ class TriagemService {
     return normalized;
   }
 
+  Map<String, dynamic> _prepararPayloadPermitidoSemNormalizar(
+    String sectionKey,
+    Map<String, dynamic> payload,
+  ) {
+    final normalized = Map<String, dynamic>.from(payload);
+    final aliases = _aliasesPorSecao[sectionKey] ?? const <String, String>{};
+
+    for (final entry in aliases.entries) {
+      final value = normalized.remove(entry.key);
+      if (value != null) {
+        normalized[entry.value] = value;
+      }
+    }
+
+    final allowedFields = _camposPermitidosPorSecao[sectionKey];
+    if (allowedFields == null) return {};
+
+    normalized.removeWhere((key, value) {
+      return !allowedFields.contains(key) ||
+          value == null ||
+          value.toString().isEmpty;
+    });
+    return normalized;
+  }
+
+  bool _payloadsIguais(Map<String, dynamic> a, Map<String, dynamic> b) {
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
   dynamic _normalizarValorParaApi(
     String sectionKey,
     String key,
@@ -590,8 +649,8 @@ class TriagemService {
       return _capacidadeParaDificuldade(text);
     }
 
-    if (text == 'Não consegue de forma alguma') {
-      return 'Não consegue';
+    if (_camposDeDificuldadePorSecao[sectionKey]?.contains(key) ?? false) {
+      return _normalizarDificuldade(text);
     }
 
     if (sectionKey == 'mental_health') {
@@ -612,6 +671,15 @@ class TriagemService {
       case 'Não consegue':
       case 'Não consegue de forma alguma':
         return 'Sempre';
+      default:
+        return value;
+    }
+  }
+
+  String _normalizarDificuldade(String value) {
+    switch (value) {
+      case 'Não consegue':
+        return 'Não consegue de forma alguma';
       default:
         return value;
     }
@@ -688,6 +756,31 @@ class TriagemService {
   static const Map<String, Set<String>> _camposDeFrequenciaPorSecao = {
     'hearing': {'leitura_labial', 'repeticao_para_compreender'},
     'cognition': {'dificuldade_concentracao'},
+  };
+
+  static const Map<String, Set<String>> _camposDeDificuldadePorSecao = {
+    'vision': {
+      'dificuldade_geral',
+      'identifica_expressoes_faciais',
+      'interpreta_simbolos_escolares',
+    },
+    'hearing': {'dificuldade'},
+    'mobility': {'mob_entry', 'dificuldade_escadas', 'motricidade_fina'},
+    'cognition': {
+      'cog_entry',
+      'cog_a_entry',
+      'cog_b_entry',
+      'cog_c_entry',
+      'leitura_fluente',
+    },
+    'communication': {
+      'com_entry',
+      'com_a_entry',
+      'dificuldade_expressao_oral',
+      'com_b_entry',
+      'com_c_entry',
+    },
+    'autonomy': {'aut_entry', 'dificuldade_autocuidado'},
   };
 
   static const Set<String> _camposAutonomiaPorCapacidade = {

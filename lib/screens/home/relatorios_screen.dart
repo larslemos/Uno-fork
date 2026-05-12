@@ -63,6 +63,10 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
                   details['signalizations'],
                   fallback: sinalizacoes,
                 );
+                sinalizacoesManuais = _asList(
+                  details['manual_signalizations'],
+                  fallback: sinalizacoesManuais,
+                );
               }
             } catch (e) {
               debugPrint('❌ Erro ao buscar detalhes da criança $childId: $e');
@@ -71,12 +75,10 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
               classeNome = _extrairNomeClasse(child);
             }
 
-            final backendSignalizations = await _carregarSinalizacoes(childId);
-            if (backendSignalizations.isNotEmpty) {
-              sinalizacoes = backendSignalizations;
-            }
-
-            sinalizacoesManuais = await _carregarSinalizacoesManuais(childId);
+            sinalizacoesManuais = _asList(
+              child['manual_signalizations'],
+              fallback: sinalizacoesManuais,
+            );
           }
 
           final resumo = _montarResumoRelatorio(
@@ -173,41 +175,8 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
   List<dynamic> _asList(dynamic value, {List<dynamic> fallback = const []}) {
     if (value is List) return value;
     if (value is Map && value['data'] is List) return value['data'];
+    if (value is Map && value['triages'] is List) return value['triages'];
     return fallback;
-  }
-
-  Future<List<dynamic>> _carregarSinalizacoes(String childId) async {
-    try {
-      final response = await _apiService.getSignalizations(
-        childId: childId,
-        perPage: 100,
-      );
-      return _extrairListaPaginada(response);
-    } catch (e) {
-      debugPrint('ℹ️ Sinalizações indisponíveis para $childId: $e');
-      return [];
-    }
-  }
-
-  Future<List<dynamic>> _carregarSinalizacoesManuais(String childId) async {
-    try {
-      final response = await _apiService.getManualSignalizations(
-        childId: childId,
-        perPage: 100,
-      );
-      return _extrairListaPaginada(response);
-    } catch (e) {
-      debugPrint('ℹ️ Sinalizações manuais indisponíveis para $childId: $e');
-      return [];
-    }
-  }
-
-  List<dynamic> _extrairListaPaginada(Map<String, dynamic> response) {
-    final data = response['data'];
-    if (data is List) return data;
-    if (data is Map && data['data'] is List) return data['data'];
-    if (response['items'] is List) return response['items'];
-    return [];
   }
 
   RelatorioResumo _montarResumoRelatorio({
@@ -215,9 +184,8 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
     required List<dynamic> sinalizacoes,
     required List<dynamic> sinalizacoesManuais,
   }) {
-    final triage = _triagemMaisRecente(triagens);
     final secoes = _secaoDefs.map((def) {
-      final data = _asMap(triage?[def.backendKey]) ?? {};
+      final data = _secaoMaisRecente(triagens, def.backendKey) ?? {};
 
       final respondidas = def.campos.where((campo) {
         final value = data[campo];
@@ -254,7 +222,10 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
     );
   }
 
-  Map<String, dynamic>? _triagemMaisRecente(List<dynamic> triagens) {
+  Map<String, dynamic>? _secaoMaisRecente(
+    List<dynamic> triagens,
+    String backendKey,
+  ) {
     final maps = triagens
         .map(_asMap)
         .whereType<Map<String, dynamic>>()
@@ -266,7 +237,18 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
       final bDate = _parseDate(b['updated_at'] ?? b['created_at']);
       return bDate.compareTo(aDate);
     });
-    return maps.first;
+
+    for (final triage in maps) {
+      final section = _asMap(triage[backendKey]);
+      if (section == null || section.isEmpty) continue;
+
+      final hasData = section.values.any(
+        (value) => value != null && value.toString().trim().isNotEmpty,
+      );
+      if (hasData) return section;
+    }
+
+    return null;
   }
 
   DateTime _parseDate(dynamic value) {

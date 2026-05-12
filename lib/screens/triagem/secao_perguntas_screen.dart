@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'dart:math' as math;
+import '../../core/api/api_service.dart';
 import '../../models/triagem_models.dart';
 import '../../services/triagem_service.dart';
 import 'parabens_screen.dart';
@@ -198,15 +199,16 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
         }
       }
     } catch (e) {
+      final message = _formatarErroSalvar(e);
       setState(() {
-        _errorMessage = e.toString();
+        _errorMessage = message;
         _isLoading = false;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Erro ao salvar: ${e.toString()}',
+            'Erro ao salvar: $message',
             style: GoogleFonts.poppins(color: Colors.white),
           ),
           backgroundColor: Colors.red,
@@ -214,6 +216,16 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
         ),
       );
     }
+  }
+
+  String _formatarErroSalvar(Object error) {
+    if (error is ValidationException && error.errors.isNotEmpty) {
+      return error.errors.entries
+          .map((entry) => '${entry.key}: ${entry.value}')
+          .join(' | ');
+    }
+
+    return error.toString();
   }
 
   Future<void> _enviarSecaoParaBackend() async {

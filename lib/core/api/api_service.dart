@@ -458,18 +458,34 @@ class ApiService {
   }) async {
     final headers = await _getHeaders(requiresAuth: true);
 
-    final body = {'child_id': childId, sectionKey: payload};
+    final nestedBody = {'child_id': childId, sectionKey: payload};
 
     debugPrint('📡 API: POST $_baseUrl/api/guardian/$endpoint');
-    debugPrint('📡 Body: $body');
+    debugPrint('📡 Body: $nestedBody');
 
-    final response = await _client.post(
+    final nestedResponse = await _client.post(
       Uri.parse('$_baseUrl/api/guardian/$endpoint'),
       headers: headers,
-      body: jsonEncode(body),
+      body: jsonEncode(nestedBody),
     );
 
-    return _handleResponse(response);
+    try {
+      return _handleResponse(nestedResponse);
+    } on ValidationException {
+      final flatBody = {'child_id': childId, ...payload};
+      debugPrint(
+        '📡 Retry API: POST $_baseUrl/api/guardian/$endpoint com body plano',
+      );
+      debugPrint('📡 Body: $flatBody');
+
+      final flatResponse = await _client.post(
+        Uri.parse('$_baseUrl/api/guardian/$endpoint'),
+        headers: headers,
+        body: jsonEncode(flatBody),
+      );
+
+      return _handleResponse(flatResponse);
+    }
   }
 
   /// Submeter historial escolar (Secção I) - Formato correto com objeto aninhado
@@ -1122,6 +1138,7 @@ class ApiService {
       );
     } else if (response.statusCode == 422) {
       debugPrint('⚠️ 422 - Erro de validação');
+      debugPrint('⚠️ Body: ${response.body}');
       final body = jsonDecode(response.body);
       final errors = body['errors'] ?? {};
       throw ValidationException('Erro de validação', errors: errors);

@@ -36,7 +36,6 @@ class _TriagemScreenState extends State<TriagemScreen> {
     'Avaliação Cognitiva e Funcional': 'V',
     'Comunicação e Linguagem': 'VI',
     'Autonomia Funcional': 'VII',
-    'Saúde Mental': 'VIII',
   };
 
   @override
@@ -53,7 +52,6 @@ class _TriagemScreenState extends State<TriagemScreen> {
     try {
       await _triagemService.carregarPerguntas();
       await _triagemService.carregarRespostasSalvas(widget.educandoId);
-      await _triagemService.sincronizarBackend();
 
       final historicoStats = _getSecaoStats('I', fallbackTotal: 5);
       final visaoStats = _getSecaoStats('II', fallbackTotal: 5);
@@ -62,7 +60,6 @@ class _TriagemScreenState extends State<TriagemScreen> {
       final cognitivaStats = _getSecaoStats('V', fallbackTotal: 6);
       final comunicacaoStats = _getSecaoStats('VI', fallbackTotal: 7);
       final autonomiaStats = _getSecaoStats('VII', fallbackTotal: 6);
-      final saudeMentalStats = _getSecaoStats('VIII', fallbackTotal: 10);
 
       _categorias = [
         TriagemCategoria(
@@ -122,16 +119,6 @@ class _TriagemScreenState extends State<TriagemScreen> {
           questoesRespondidas: autonomiaStats['respondidas'],
           totalQuestoes: autonomiaStats['total'],
           ultimaAtualizacao: _getUltimaAtualizacao('Autonomia Funcional'),
-        ),
-        TriagemCategoria(
-          nome: 'Saúde Mental',
-          icone: Localfiles.sm,
-          status: _getStatusFromSecao(saudeMentalStats['status']),
-          questoesRespondidas: saudeMentalStats['respondidas'],
-          totalQuestoes: saudeMentalStats['total'],
-          ultimaAtualizacao: _getUltimaAtualizacao(
-            'Saúde Mental e Bem-Estar Emocional',
-          ),
         ),
       ];
     } catch (e) {
@@ -223,7 +210,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
     });
 
     try {
-      await _triagemService.sincronizarBackend();
+      await _carregarDados();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -233,7 +220,6 @@ class _TriagemScreenState extends State<TriagemScreen> {
             duration: Duration(seconds: 2),
           ),
         );
-        await _carregarDados();
       }
     } catch (e) {
       if (mounted) {
@@ -366,7 +352,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
           color: Color(0xFF1F294E),
           shape: BoxShape.circle,
         ),
-        child: const Icon(Icons.add, color: Colors.white),
+        child: const Icon(Icons.refresh, color: Colors.white),
       ),
     );
   }
@@ -535,7 +521,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
       );
       if (secao != null) {
         final imagemSecao = _getImagemSecao(categoriaNome);
-        final isLastSecao = categoriaNome == 'Saúde Mental';
+        final isLastSecao = categoriaNome == 'Autonomia Funcional';
 
         Navigator.push(
           context,
@@ -570,8 +556,6 @@ class _TriagemScreenState extends State<TriagemScreen> {
         return Localfiles.mob;
       case 'Autonomia Funcional':
         return Localfiles.auto;
-      case 'Saúde Mental':
-        return Localfiles.sm;
       default:
         return '';
     }
@@ -583,11 +567,11 @@ class _TriagemScreenState extends State<TriagemScreen> {
       builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          'Nova Triagem',
+          'Recarregar Triagem',
           style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         content: Text(
-          'Tem certeza que deseja iniciar uma nova triagem? A nova ficha será criada no backend.',
+          'Os dados atuais serão recarregados do backend.',
           style: GoogleFonts.poppins(fontSize: 14),
         ),
         actions: [
@@ -597,19 +581,16 @@ class _TriagemScreenState extends State<TriagemScreen> {
           ),
           TextButton(
             onPressed: () async {
-              await _triagemService.resetarRespostasEducando(widget.educandoId);
               await _carregarDados();
               if (!mounted || !dialogContext.mounted) return;
 
               Navigator.pop(dialogContext);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Nova triagem criada no backend!'),
-                ),
+                const SnackBar(content: Text('Dados recarregados do backend!')),
               );
             },
             child: Text(
-              'Reiniciar',
+              'Recarregar',
               style: GoogleFonts.poppins(color: Colors.red),
             ),
           ),

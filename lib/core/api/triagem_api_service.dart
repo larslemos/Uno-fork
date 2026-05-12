@@ -144,28 +144,6 @@ class TriagemApiService {
     );
   }
 
-  /// Finalizar triagem (marcar como completa)
-  Future<Map<String, dynamic>> completeTriage({
-    required String childId,
-    String? observations,
-  }) async {
-    final triageId = await _getLatestTriageId(childId);
-
-    if (triageId != null) {
-      return await _apiService.updateTriage(
-        triageId,
-        observations: observations,
-        markAsComplete: true,
-      );
-    }
-
-    return await _apiService.createTriage(
-      childId: childId,
-      observations: observations,
-      markAsComplete: true,
-    );
-  }
-
   /// Buscar triagens da criança
   Future<List<Map<String, dynamic>>> getChildTriages(String childId) async {
     final triages = <Map<String, dynamic>>[];
@@ -252,119 +230,9 @@ class TriagemApiService {
     );
   }
 
-  /// Submeter uma secção no recurso canónico de triagens.
-  Future<Map<String, dynamic>> submitScreeningTriageSection({
-    required String childId,
-    required String sectionKey,
-    required Map<String, dynamic> payload,
-  }) async {
-    final triageId = await _getLatestTriageId(childId);
-
-    if (triageId != null) {
-      return await _updateScreeningTriageSection(
-        triageId: triageId,
-        sectionKey: sectionKey,
-        payload: payload,
-      );
-    }
-
-    return await _createScreeningTriageSection(
-      childId: childId,
-      sectionKey: sectionKey,
-      payload: payload,
-    );
-  }
-
-  Future<String?> _getLatestTriageId(String childId) async {
-    final triages = await getChildTriages(childId);
-    if (triages.isEmpty) return null;
-
-    final id = triages.first['id'] ?? triages.first['uuid'];
-    final value = id?.toString();
-    return value == null || value.isEmpty ? null : value;
-  }
-
   DateTime _parseDate(dynamic value) {
     return DateTime.tryParse(value?.toString() ?? '') ??
         DateTime.fromMillisecondsSinceEpoch(0);
-  }
-
-  Future<Map<String, dynamic>> _createScreeningTriageSection({
-    required String childId,
-    required String sectionKey,
-    required Map<String, dynamic> payload,
-  }) async {
-    switch (sectionKey) {
-      case 'school_history':
-        return await _apiService.createTriage(
-          childId: childId,
-          schoolHistory: payload,
-        );
-      case 'vision':
-        return await _apiService.createTriage(
-          childId: childId,
-          vision: payload,
-        );
-      case 'hearing':
-        return await _apiService.createTriage(
-          childId: childId,
-          hearing: payload,
-        );
-      case 'mobility':
-        return await _apiService.createTriage(
-          childId: childId,
-          mobility: payload,
-        );
-      case 'cognition':
-        return await _apiService.createTriage(
-          childId: childId,
-          cognition: payload,
-        );
-      case 'communication':
-        return await _apiService.createTriage(
-          childId: childId,
-          communication: payload,
-        );
-      case 'autonomy':
-        return await _apiService.createTriage(
-          childId: childId,
-          autonomy: payload,
-        );
-      case 'mental_health':
-        return await _apiService.createTriage(
-          childId: childId,
-          mentalHealth: payload,
-        );
-      default:
-        throw ApiException('Secção não suportada pela API: $sectionKey');
-    }
-  }
-
-  Future<Map<String, dynamic>> _updateScreeningTriageSection({
-    required String triageId,
-    required String sectionKey,
-    required Map<String, dynamic> payload,
-  }) async {
-    switch (sectionKey) {
-      case 'school_history':
-        return await _apiService.updateTriage(triageId, schoolHistory: payload);
-      case 'vision':
-        return await _apiService.updateTriage(triageId, vision: payload);
-      case 'hearing':
-        return await _apiService.updateTriage(triageId, hearing: payload);
-      case 'mobility':
-        return await _apiService.updateTriage(triageId, mobility: payload);
-      case 'cognition':
-        return await _apiService.updateTriage(triageId, cognition: payload);
-      case 'communication':
-        return await _apiService.updateTriage(triageId, communication: payload);
-      case 'autonomy':
-        return await _apiService.updateTriage(triageId, autonomy: payload);
-      case 'mental_health':
-        return await _apiService.updateTriage(triageId, mentalHealth: payload);
-      default:
-        throw ApiException('Secção não suportada pela API: $sectionKey');
-    }
   }
 
   String _endpointParaSecao(String sectionKey) {
@@ -382,18 +250,5 @@ class TriagemApiService {
       throw ApiException('Secção não suportada pela API mobile: $sectionKey');
     }
     return endpoint;
-  }
-
-  /// Criar nova triagem (caso não exista)
-  Future<Map<String, dynamic>> createNewTriage({
-    required String childId,
-    String? entityId,
-    String? observations,
-  }) async {
-    return await _apiService.createTriage(
-      childId: childId,
-      entityId: entityId,
-      observations: observations,
-    );
   }
 }
