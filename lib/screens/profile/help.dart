@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:uno/screens/profile/centro_ajuda.dart';
+import 'package:uno/screens/profile/feedback_screen.dart';
+import 'package:uno/screens/profile/legal_info_screen.dart';
 
 class HelpScreen extends StatelessWidget {
   const HelpScreen({super.key});
@@ -62,20 +65,14 @@ class HelpScreen extends StatelessWidget {
                     _buildOptionTile(
                       title: 'Centro de ajuda',
                       onTap: () {
-                        _navigateToScreen(
-                          context,
-                          _PlaceholderScreen(title: 'Centro de ajuda'),
-                        );
+                        _navigateToScreen(context, const CentroAjuda());
                       },
                     ),
                     _buildDivider(),
                     _buildOptionTile(
                       title: 'Enviar feedback',
                       onTap: () {
-                        _navigateToScreen(
-                          context,
-                          _PlaceholderScreen(title: 'Enviar feedback'),
-                        );
+                        _navigateToScreen(context, const FeedbackScreen());
                       },
                     ),
                   ],
@@ -100,7 +97,7 @@ class HelpScreen extends StatelessWidget {
                       onTap: () {
                         _navigateToScreen(
                           context,
-                          _PlaceholderScreen(title: 'Termos e condições'),
+                          const LegalInfoScreen.terms(),
                         );
                       },
                     ),
@@ -110,7 +107,7 @@ class HelpScreen extends StatelessWidget {
                       onTap: () {
                         _navigateToScreen(
                           context,
-                          _PlaceholderScreen(title: 'Políticas de privacidade'),
+                          const LegalInfoScreen.privacy(),
                         );
                       },
                     ),
@@ -157,43 +154,6 @@ class HelpScreen extends StatelessWidget {
       color: Colors.grey[200],
       indent: 16,
       endIndent: 16,
-    );
-  }
-}
-
-// Tela temporária para placeholders
-class _PlaceholderScreen extends StatelessWidget {
-  final String title;
-
-  const _PlaceholderScreen({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color.fromARGB(255, 251, 247, 239),
-      appBar: AppBar(
-        backgroundColor: const Color.fromARGB(255, 251, 247, 239),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1F294E)),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          title,
-          style: GoogleFonts.poppins(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: const Color(0xFF1F294E),
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: Center(
-        child: Text(
-          'Tela: $title',
-          style: GoogleFonts.poppins(fontSize: 16, color: Colors.grey[600]),
-        ),
-      ),
     );
   }
 }

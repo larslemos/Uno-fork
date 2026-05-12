@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:uno/screens/profile/feedback_screen.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class CentroAjuda extends StatelessWidget {
   const CentroAjuda({super.key});
+
+  static const String _supportEmail = 'Contacto@dondzalandia.co.mz';
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +289,7 @@ class CentroAjuda extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Email: suporte@dondzalandia.com',
+                'Email: $_supportEmail',
                 style: GoogleFonts.poppins(
                   fontSize: 14,
                   color: Colors.grey[700],
@@ -311,6 +314,32 @@ class CentroAjuda extends StatelessWidget {
             ],
           ),
           actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const FeedbackScreen(
+                      title: 'Enviar email',
+                      heading: 'Fale com a nossa equipa',
+                      description:
+                          'Escreva a sua dúvida ou pedido de ajuda. A mensagem será enviada para a nossa equipa por email.',
+                      subject: 'Pedido de ajuda - UNO',
+                      hintText: 'Descreva aqui o que precisa...',
+                    ),
+                  ),
+                );
+              },
+              child: Text(
+                'Enviar email',
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: const Color(0xFF1F294E),
+                ),
+              ),
+            ),
             TextButton(
               onPressed: () {
                 Navigator.pop(context);
