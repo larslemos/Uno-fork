@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/core/api/api_service.dart';
+import 'package:uno/models/triagem_models.dart';
+import 'package:uno/services/triagem_service.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class RelatoriosScreen extends StatefulWidget {
@@ -12,6 +14,7 @@ class RelatoriosScreen extends StatefulWidget {
 
 class _RelatoriosScreenState extends State<RelatoriosScreen> {
   final ApiService _apiService = ApiService();
+  final TriagemService _triagemService = TriagemService();
 
   List<EducandoRelatorio> _educandos = [];
   bool _isLoading = true;
@@ -30,6 +33,7 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
     });
 
     try {
+      await _triagemService.carregarPerguntas();
       final response = await _apiService.getMyChildren();
 
       if (response.containsKey('data')) {
@@ -39,12 +43,19 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
         for (var child in childrenData) {
           final person = child['person'] ?? {};
           final childId = child['id'];
+          var triagens = child['triages'] ?? [];
 
           String? escolaNome;
           String? classeNome;
+          List<dynamic> sinalizacoes = [];
+          List<dynamic> sinalizacoesManuais = [];
+          List<SecaoTriagem> secoesLocais = [];
 
           // Buscar detalhes completos da criança individualmente
           if (childId != null) {
+            await _triagemService.carregarRespostasSalvas(childId);
+            secoesLocais = _triagemService.getSecoesPorEducando(childId);
+
             try {
               final childDetails = await _apiService.getChildDetails(childId);
               debugPrint('📡 Detalhes da criança $childId: $childDetails');
@@ -55,6 +66,11 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
                     _extrairNomeEscola(details) ?? _extrairNomeEscola(child);
                 classeNome =
                     _extrairNomeClasse(details) ?? _extrairNomeClasse(child);
+                triagens = _asList(details['triages'], fallback: triagens);
+                sinalizacoes = _asList(
+                  details['signalizations'],
+                  fallback: sinalizacoes,
+                );
               }
             } catch (e) {
               debugPrint('❌ Erro ao buscar detalhes da criança $childId: $e');
@@ -62,7 +78,22 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
               escolaNome = _extrairNomeEscola(child);
               classeNome = _extrairNomeClasse(child);
             }
+
+            final backendSignalizations = await _carregarSinalizacoes(childId);
+            if (backendSignalizations.isNotEmpty) {
+              sinalizacoes = backendSignalizations;
+            }
+
+            sinalizacoesManuais = await _carregarSinalizacoesManuais(childId);
           }
+
+          final resumo = _montarResumoRelatorio(
+            childId: childId,
+            triagens: triagens,
+            sinalizacoes: sinalizacoes,
+            sinalizacoesManuais: sinalizacoesManuais,
+            secoesLocais: secoesLocais,
+          );
 
           educandos.add(
             EducandoRelatorio(
@@ -73,7 +104,12 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
               genero: person['gender'],
               escola: escolaNome ?? 'Não informada',
               classe: classeNome ?? 'Não informada',
-              triagens: child['triages'] ?? [],
+              triagens: triagens,
+              secoes: resumo.secoes,
+              totalSinalizacoes: resumo.totalSinalizacoes,
+              secoesComAlerta: resumo.secoesComAlerta,
+              encaminhamentos: resumo.encaminhamentos,
+              totalSecoesAvaliadas: resumo.totalSecoesAvaliadas,
             ),
           );
         }
@@ -142,6 +178,176 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
     if (value is Map<String, dynamic>) return value;
     if (value is Map) return Map<String, dynamic>.from(value);
     return null;
+  }
+
+  List<dynamic> _asList(dynamic value, {List<dynamic> fallback = const []}) {
+    if (value is List) return value;
+    if (value is Map && value['data'] is List) return value['data'];
+    return fallback;
+  }
+
+  Future<List<dynamic>> _carregarSinalizacoes(String childId) async {
+    try {
+      final response = await _apiService.getSignalizations(
+        childId: childId,
+        perPage: 100,
+      );
+      return _extrairListaPaginada(response);
+    } catch (e) {
+      debugPrint('ℹ️ Sinalizações indisponíveis para $childId: $e');
+      return [];
+    }
+  }
+
+  Future<List<dynamic>> _carregarSinalizacoesManuais(String childId) async {
+    try {
+      final response = await _apiService.getManualSignalizations(
+        childId: childId,
+        perPage: 100,
+      );
+      return _extrairListaPaginada(response);
+    } catch (e) {
+      debugPrint('ℹ️ Sinalizações manuais indisponíveis para $childId: $e');
+      return [];
+    }
+  }
+
+  List<dynamic> _extrairListaPaginada(Map<String, dynamic> response) {
+    final data = response['data'];
+    if (data is List) return data;
+    if (data is Map && data['data'] is List) return data['data'];
+    if (response['items'] is List) return response['items'];
+    return [];
+  }
+
+  RelatorioResumo _montarResumoRelatorio({
+    required String? childId,
+    required List<dynamic> triagens,
+    required List<dynamic> sinalizacoes,
+    required List<dynamic> sinalizacoesManuais,
+    required List<SecaoTriagem> secoesLocais,
+  }) {
+    final triage = _triagemMaisRecente(triagens);
+    final secoes = _secaoDefs.map((def) {
+      final data = _asMap(triage?[def.backendKey]) ?? {};
+      final secaoLocal = _buscarSecaoLocal(secoesLocais, def.codigo);
+      final concluidaLocalmente =
+          childId != null &&
+          _triagemService.isSecaoConcluida(childId, def.codigo);
+
+      final respondidasBackend = def.campos.where((campo) {
+        final value = data[campo];
+        return value != null && value.toString().trim().isNotEmpty;
+      }).length;
+      final respondidasLocais =
+          secaoLocal?.perguntas
+              .where((pergunta) => pergunta.temResposta)
+              .length ??
+          0;
+      final total = secaoLocal?.totalPerguntas ?? def.campos.length;
+      final respondidas = concluidaLocalmente
+          ? total
+          : _maiorNumero(respondidasBackend, respondidasLocais);
+
+      return SecaoRelatorio(
+        titulo: def.titulo,
+        icon: def.icon,
+        respondidas: respondidas,
+        total: total,
+        temAlerta: _secaoTemAlerta(data) || _secaoLocalTemAlerta(secaoLocal),
+      );
+    }).toList();
+
+    final sinalizacoesCombinadas = [...sinalizacoes, ...sinalizacoesManuais];
+    final totalSinalizacoes = sinalizacoesCombinadas.length;
+    final secoesComAlerta = secoes.where((secao) => secao.temAlerta).length;
+    final encaminhamentos = sinalizacoesCombinadas.where((item) {
+      final map = _asMap(item);
+      if (map == null) return false;
+      final severity = map['severity'] ?? map['concern_level'];
+      return ['critical', 'urgent', 'high'].contains(severity?.toString());
+    }).length;
+
+    return RelatorioResumo(
+      secoes: secoes,
+      totalSinalizacoes: totalSinalizacoes,
+      secoesComAlerta: secoesComAlerta,
+      encaminhamentos: encaminhamentos,
+      totalSecoesAvaliadas: secoes
+          .where((secao) => secao.respondidas > 0)
+          .length,
+    );
+  }
+
+  SecaoTriagem? _buscarSecaoLocal(List<SecaoTriagem> secoes, String codigo) {
+    for (final secao in secoes) {
+      if (secao.codigo == codigo) return secao;
+    }
+    return null;
+  }
+
+  int _maiorNumero(int a, int b) => a > b ? a : b;
+
+  Map<String, dynamic>? _triagemMaisRecente(List<dynamic> triagens) {
+    final maps = triagens
+        .map(_asMap)
+        .whereType<Map<String, dynamic>>()
+        .toList();
+    if (maps.isEmpty) return null;
+
+    maps.sort((a, b) {
+      final aDate = _parseDate(a['updated_at'] ?? a['created_at']);
+      final bDate = _parseDate(b['updated_at'] ?? b['created_at']);
+      return bDate.compareTo(aDate);
+    });
+    return maps.first;
+  }
+
+  DateTime _parseDate(dynamic value) {
+    return DateTime.tryParse(value?.toString() ?? '') ??
+        DateTime.fromMillisecondsSinceEpoch(0);
+  }
+
+  bool _secaoTemAlerta(Map<String, dynamic> data) {
+    const valoresAlerta = {
+      'Alguma dificuldade',
+      'Muita dificuldade',
+      'Não consegue',
+      'Não consegue de forma alguma',
+      'Frequentemente',
+      'Sempre',
+      'Sim',
+      'Sim, claramente',
+      'Sim, frequentemente',
+      'Sim, às vezes',
+      '2-Muita',
+      '3-Intensa perturbação',
+      '3-Isola-se completamente',
+      '3-Não percebe',
+    };
+
+    return data.values.any(
+      (value) => valoresAlerta.contains(value?.toString()),
+    );
+  }
+
+  bool _secaoLocalTemAlerta(SecaoTriagem? secao) {
+    if (secao == null) return false;
+
+    for (final pergunta in secao.perguntas) {
+      if (!pergunta.temResposta) continue;
+
+      final opcaoSelecionada = pergunta.opcoes.where(
+        (opcao) => opcao.valor == pergunta.respostaSelecionada,
+      );
+      if (opcaoSelecionada.isEmpty) continue;
+
+      final opcao = opcaoSelecionada.first;
+      if (opcao.sinaliza || opcao.severidade == Severidade.critical) {
+        return true;
+      }
+    }
+    return false;
   }
 
   String? _extractNameFromAny(List<dynamic> values) {
@@ -347,7 +553,12 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
           color: const Color.fromARGB(150, 255, 244, 220),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: const Color.fromARGB(222, 182, 181, 181).withOpacity(0.5),
+            color: const Color.fromARGB(
+              222,
+              182,
+              181,
+              181,
+            ).withValues(alpha: 0.5),
             width: 1,
           ),
         ),
@@ -362,7 +573,9 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: Colors.white,
-                  border: Border.all(color: Colors.orange.withOpacity(0.2)),
+                  border: Border.all(
+                    color: Colors.orange.withValues(alpha: 0.2),
+                  ),
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(30),
@@ -431,6 +644,169 @@ class _RelatoriosScreenState extends State<RelatoriosScreen> {
 // MODELO DE DADOS
 // ============================================================
 
+const List<SecaoRelatorioDef> _secaoDefs = [
+  SecaoRelatorioDef(
+    codigo: 'I',
+    titulo: 'Histórico Escolar',
+    backendKey: 'school_history',
+    icon: Localfiles.his,
+    campos: [
+      'has_regular_attendance',
+      'has_grade_retention',
+      'frequentou_escola_anterior',
+      'home_language',
+      'distance_home_school',
+    ],
+  ),
+  SecaoRelatorioDef(
+    codigo: 'II',
+    titulo: 'Visão',
+    backendKey: 'vision',
+    icon: Localfiles.eye2,
+    campos: [
+      'dificuldade_geral',
+      'usa_auxilio',
+      'tipo_auxilio_visual',
+      'identifica_expressoes_faciais',
+      'interpreta_simbolos_escolares',
+    ],
+  ),
+  SecaoRelatorioDef(
+    codigo: 'III',
+    titulo: 'Audição',
+    backendKey: 'hearing',
+    icon: Localfiles.ear,
+    campos: [
+      'dificuldade',
+      'usa_aparelho',
+      'leitura_labial',
+      'repeticao_para_compreender',
+    ],
+  ),
+  SecaoRelatorioDef(
+    codigo: 'IV',
+    titulo: 'Mobilidade e Motricidade',
+    backendKey: 'mobility',
+    icon: Localfiles.mob,
+    campos: [
+      'mob_entry',
+      'dificuldade_escadas',
+      'usa_dispositivo',
+      'motricidade_fina',
+      'mob_evita_tarefas',
+    ],
+  ),
+  SecaoRelatorioDef(
+    codigo: 'V',
+    titulo: 'Avaliação Cognitiva e Funcional',
+    backendKey: 'cognition',
+    icon: Localfiles.av,
+    campos: [
+      'cog_entry',
+      'cog_a_entry',
+      'dificuldade_concentracao',
+      'cog_b_entry',
+      'cog_c_entry',
+      'leitura_fluente',
+    ],
+  ),
+  SecaoRelatorioDef(
+    codigo: 'VI',
+    titulo: 'Comunicação e Linguagem',
+    backendKey: 'communication',
+    icon: Localfiles.com,
+    campos: [
+      'com_entry',
+      'com_a_entry',
+      'dificuldade_expressao_oral',
+      'com_b_entry',
+      'com_c_entry',
+      'usa_linguagem_alternativa',
+      'linguagem_alternativa',
+    ],
+  ),
+  SecaoRelatorioDef(
+    codigo: 'VII',
+    titulo: 'Autonomia Funcional',
+    backendKey: 'autonomy',
+    icon: Localfiles.auto,
+    campos: [
+      'aut_entry',
+      'dificuldade_autocuidado',
+      'autonomia_alimentacao',
+      'autocuidado_higiene',
+      'usa_apoio_autocuidado',
+      'sinais_regressao',
+    ],
+  ),
+  SecaoRelatorioDef(
+    codigo: 'VIII',
+    titulo: 'Saúde Mental',
+    backendKey: 'mental_health',
+    icon: Localfiles.sm,
+    campos: [
+      'sm_a_entry',
+      'sm_b_entry',
+      'sm_c_entry',
+      'sm_d_entry',
+      'sm_e_entry',
+      'sm_recusa_actividades',
+      'sm_evita_colegas',
+      'sm_apagado_energia',
+      'sm_perturbado_mudancas',
+      'sm_nao_brinca',
+    ],
+  ),
+];
+
+class SecaoRelatorioDef {
+  final String codigo;
+  final String titulo;
+  final String backendKey;
+  final String icon;
+  final List<String> campos;
+
+  const SecaoRelatorioDef({
+    required this.codigo,
+    required this.titulo,
+    required this.backendKey,
+    required this.icon,
+    required this.campos,
+  });
+}
+
+class RelatorioResumo {
+  final List<SecaoRelatorio> secoes;
+  final int totalSinalizacoes;
+  final int secoesComAlerta;
+  final int encaminhamentos;
+  final int totalSecoesAvaliadas;
+
+  const RelatorioResumo({
+    required this.secoes,
+    required this.totalSinalizacoes,
+    required this.secoesComAlerta,
+    required this.encaminhamentos,
+    required this.totalSecoesAvaliadas,
+  });
+}
+
+class SecaoRelatorio {
+  final String titulo;
+  final String icon;
+  final int respondidas;
+  final int total;
+  final bool temAlerta;
+
+  const SecaoRelatorio({
+    required this.titulo,
+    required this.icon,
+    required this.respondidas,
+    required this.total,
+    required this.temAlerta,
+  });
+}
+
 class EducandoRelatorio {
   final String id;
   final String nome;
@@ -440,6 +816,11 @@ class EducandoRelatorio {
   final String? escola;
   final String? classe;
   final List<dynamic> triagens;
+  final List<SecaoRelatorio> secoes;
+  final int totalSinalizacoes;
+  final int secoesComAlerta;
+  final int encaminhamentos;
+  final int totalSecoesAvaliadas;
 
   EducandoRelatorio({
     required this.id,
@@ -450,6 +831,11 @@ class EducandoRelatorio {
     this.escola,
     this.classe,
     this.triagens = const [],
+    this.secoes = const [],
+    this.totalSinalizacoes = 0,
+    this.secoesComAlerta = 0,
+    this.encaminhamentos = 0,
+    this.totalSecoesAvaliadas = 0,
   });
 
   String get idade {
@@ -494,9 +880,14 @@ class EducandoRelatorio {
   }
 
   String get statusTriagem {
-    if (temTriagemCompleta) {
+    final temCamposPreenchidos = secoes.any((secao) => secao.respondidas > 0);
+    final todasSecoesPreenchidas =
+        secoes.isNotEmpty &&
+        secoes.every((secao) => secao.respondidas >= secao.total);
+
+    if (temTriagemCompleta || todasSecoesPreenchidas) {
       return 'Concluída';
-    } else if (triagens.isNotEmpty) {
+    } else if (triagens.isNotEmpty || temCamposPreenchidos) {
       return 'Em progresso';
     }
     return 'Não iniciada';
@@ -695,7 +1086,7 @@ class RelatorioDetalheScreen extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: _getStatusColor(
                             educando.statusTriagem,
-                          ).withOpacity(0.1),
+                          ).withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
@@ -738,209 +1129,30 @@ class RelatorioDetalheScreen extends StatelessWidget {
 
             const SizedBox(height: 16),
 
-            // CONTAINER 2 - SINALIZAÇÕES (Borda Vermelha)
-            IntrinsicHeight(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: const Color.fromARGB(255, 245, 240, 230),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      width: 6,
-                      decoration: const BoxDecoration(
-                        color: Colors.red,
-                        borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(16),
-                          bottomLeft: Radius.circular(16),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Text(
-                        '10',
-                        style: GoogleFonts.poppins(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.red,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Sinalizações',
-                              style: GoogleFonts.poppins(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF1F294E),
-                              ),
-                            ),
-                            Text(
-                              'itens sinalizados',
-                              style: GoogleFonts.poppins(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w400,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                  ],
-                ),
-              ),
+            _buildResumoCard(
+              cor: Colors.red,
+              valor: educando.totalSinalizacoes.toString(),
+              titulo: 'Sinalizações',
+              subtitulo: 'itens sinalizados',
             ),
 
             const SizedBox(height: 16),
 
-            // CONTAINER 3 - SECÇÕES COM ALERTA (Borda Laranja)
-            IntrinsicHeight(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: const Color.fromARGB(255, 245, 240, 230),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      width: 6,
-                      decoration: const BoxDecoration(
-                        color: Colors.orange,
-                        borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(16),
-                          bottomLeft: Radius.circular(16),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Text(
-                        '4',
-                        style: GoogleFonts.poppins(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.orange,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Secções com alerta',
-                              style: GoogleFonts.poppins(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF1F294E),
-                              ),
-                            ),
-                            Text(
-                              '4 de 8 avaliados',
-                              style: GoogleFonts.poppins(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w400,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                  ],
-                ),
-              ),
+            _buildResumoCard(
+              cor: Colors.orange,
+              valor: educando.secoesComAlerta.toString(),
+              titulo: 'Secções com alerta',
+              subtitulo:
+                  '${educando.totalSecoesAvaliadas} de ${educando.secoes.length} avaliadas',
             ),
 
             const SizedBox(height: 16),
 
-            // CONTAINER 4 - ENCAMINHAMENTOS (Borda Azul)
-            IntrinsicHeight(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: const Color.fromARGB(255, 245, 240, 230),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      width: 6,
-                      decoration: const BoxDecoration(
-                        color: Colors.blue,
-                        borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(16),
-                          bottomLeft: Radius.circular(16),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Text(
-                        '4',
-                        style: GoogleFonts.poppins(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.blue,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Encaminhamentos',
-                              style: GoogleFonts.poppins(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF1F294E),
-                              ),
-                            ),
-                            Text(
-                              'recomendados',
-                              style: GoogleFonts.poppins(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w400,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                  ],
-                ),
-              ),
+            _buildResumoCard(
+              cor: Colors.blue,
+              valor: educando.encaminhamentos.toString(),
+              titulo: 'Encaminhamentos',
+              subtitulo: 'recomendados',
             ),
 
             const SizedBox(height: 32),
@@ -965,62 +1177,91 @@ class RelatorioDetalheScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
 
-            // LISTA DAS 8 SEÇÕES (UMA EM CADA LINHA)
-            _buildSecaoLinha(
-              icon: Localfiles.his,
-              titulo: 'Histórico Escolar',
-              questoes: '10/10 questões respondidas',
-              cor: const Color(0xFFE6993B),
+            ...educando.secoes.map(
+              (secao) => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _buildSecaoLinha(
+                  icon: secao.icon,
+                  titulo: secao.titulo,
+                  questoes:
+                      '${secao.respondidas}/${secao.total} campos preenchidos',
+                  cor: secao.temAlerta ? const Color(0xFFE6993B) : Colors.green,
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            _buildSecaoLinha(
-              icon: Localfiles.eye2,
-              titulo: 'Visão',
-              questoes: '8/10 questões respondidas',
-              cor: const Color(0xFFE6993B),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResumoCard({
+    required Color cor,
+    required String valor,
+    required String titulo,
+    required String subtitulo,
+  }) {
+    return IntrinsicHeight(
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: const Color.fromARGB(255, 245, 240, 230),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              width: 6,
+              decoration: BoxDecoration(
+                color: cor,
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(16),
+                  bottomLeft: Radius.circular(16),
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            _buildSecaoLinha(
-              icon: Localfiles.ear,
-              titulo: 'Audição',
-              questoes: '10/10 questões respondidas',
-              cor: const Color(0xFFE6993B),
+            const SizedBox(width: 16),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(
+                valor,
+                style: GoogleFonts.poppins(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w700,
+                  color: cor,
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            _buildSecaoLinha(
-              icon: Localfiles.com,
-              titulo: 'Comunicação e Linguagem',
-              questoes: '7/10 questões respondidas',
-              cor: const Color(0xFFE6993B),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      titulo,
+                      style: GoogleFonts.poppins(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: const Color(0xFF1F294E),
+                      ),
+                    ),
+                    Text(
+                      subtitulo,
+                      style: GoogleFonts.poppins(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            _buildSecaoLinha(
-              icon: Localfiles.av,
-              titulo: 'Avaliação Cognitiva e Funcional',
-              questoes: '9/10 questões respondidas',
-              cor: const Color(0xFFE6993B),
-            ),
-            const SizedBox(height: 12),
-            _buildSecaoLinha(
-              icon: Localfiles.mob,
-              titulo: 'Mobilidade e Motricidade',
-              questoes: '10/10 questões respondidas',
-              cor: const Color(0xFFE6993B),
-            ),
-            const SizedBox(height: 12),
-            _buildSecaoLinha(
-              icon: Localfiles.auto,
-              titulo: 'Autonomia Funcional',
-              questoes: '6/10 questões respondidas',
-              cor: const Color(0xFFE6993B),
-            ),
-            const SizedBox(height: 12),
-            _buildSecaoLinha(
-              icon: Localfiles.sm,
-              titulo: 'Saúde Mental',
-              questoes: '8/10 questões respondidas',
-              cor: const Color(0xFFE6993B),
-            ),
+            const SizedBox(width: 16),
           ],
         ),
       ),
