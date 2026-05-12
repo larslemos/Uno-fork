@@ -140,6 +140,7 @@ class _SecaoPerguntasScreenState extends State<SecaoPerguntasScreen> {
     if (proximaAcao == null) return false;
 
     return proximaAcao.startsWith('avancar_secao_') ||
+        proximaAcao == 'concluir_secao' ||
         proximaAcao.startsWith('concluir_secao_');
   }
 

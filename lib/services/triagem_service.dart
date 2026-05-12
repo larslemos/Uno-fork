@@ -146,6 +146,7 @@ class TriagemService {
         if (sectionData is! Map) continue;
 
         final data = Map<String, dynamic>.from(sectionData);
+        var carregouRespostaDaSecao = false;
         for (final pergunta in secao.perguntas) {
           final backendKey = pergunta.codigoBackend;
           if (backendKey.isEmpty || !data.containsKey(backendKey)) continue;
@@ -153,6 +154,7 @@ class TriagemService {
           final value = data[backendKey];
           if (value == null || value.toString().isEmpty) continue;
 
+          carregouRespostaDaSecao = true;
           final resposta = value.toString();
           if (pergunta.tipo == TipoPergunta.register) {
             pergunta.setResposta(
@@ -174,6 +176,10 @@ class TriagemService {
               null,
             );
           }
+        }
+
+        if (carregouRespostaDaSecao) {
+          await marcarSecaoConcluida(educandoId, secao.codigo);
         }
       }
     } catch (e) {
