@@ -587,7 +587,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
           style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         content: Text(
-          'Tem certeza que deseja iniciar uma nova triagem? Todas as respostas atuais serão perdidas.',
+          'Tem certeza que deseja iniciar uma nova triagem? A nova ficha será criada no backend.',
           style: GoogleFonts.poppins(fontSize: 14),
         ),
         actions: [
@@ -603,7 +603,9 @@ class _TriagemScreenState extends State<TriagemScreen> {
 
               Navigator.pop(dialogContext);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Nova triagem iniciada!')),
+                const SnackBar(
+                  content: Text('Nova triagem criada no backend!'),
+                ),
               );
             },
             child: Text(

@@ -2,7 +2,6 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uno/core/api/triagem_api_service.dart';
 import 'package:uno/models/triagem_models.dart';
 
@@ -14,9 +13,6 @@ class TriagemService {
   final TriagemApiService _apiService = TriagemApiService();
 
   static const String _perguntasPath = 'assets/data/perguntas_triagem.json';
-  static const String _storageEducandoKey = 'triagem_educando_';
-  static const String _syncQueueKey = 'triagem_sync_queue';
-  static const String _completedSectionPrefix = 'completed_secao_';
 
   // Cache das perguntas (é global, não muda por educando)
   List<SecaoTriagem>? _secoes;
@@ -24,8 +20,8 @@ class TriagemService {
   // Cache de respostas por educando - CHAVE: educandoId
   final Map<String, List<SecaoTriagem>> _respostasCache = {};
   final Map<String, Set<String>> _secoesConcluidasCache = {};
-
-  bool _isSyncing = false;
+  final Map<String, Map<String, Map<String, dynamic>>> _payloadsEnviadosCache =
+      {};
 
   // ============================================================
   // CARREGAR PERGUNTAS DO JSON (global)
@@ -82,53 +78,18 @@ class TriagemService {
       await carregarPerguntas();
     }
 
-    // Verificar se já temos cache para este educando
-    if (_respostasCache.containsKey(educandoId)) {
-      await _carregarRespostasDoBackend(educandoId);
-      return;
-    }
-
     // Criar uma cópia profunda das seções para este educando
     final secoesCopia = _secoes!.map((secao) => _copiaSecao(secao)).toList();
-
-    final prefs = await SharedPreferences.getInstance();
-    _carregarSecoesConcluidasDoStorage(educandoId, prefs);
-
-    for (var secao in secoesCopia) {
-      for (var pergunta in secao.perguntas) {
-        final key = '$_storageEducandoKey${educandoId}_${pergunta.codigo}';
-        final respostaString = prefs.getString(key);
-
-        if (respostaString != null) {
-          try {
-            final respostaData = json.decode(respostaString);
-            pergunta.setResposta(
-              respostaData['valor'],
-              respostaAbertaValor: respostaData['respostaAberta'],
-            );
-          } catch (e) {
-            // Ignorar erros de parsing
-          }
-        }
-      }
-    }
+    final secoesConcluidasAnteriores =
+        _secoesConcluidasCache[educandoId] ?? <String>{};
 
     _respostasCache[educandoId] = secoesCopia;
+    _secoesConcluidasCache[educandoId] = Set<String>.from(
+      secoesConcluidasAnteriores,
+    );
+
     await _carregarRespostasDoBackend(educandoId);
-  }
-
-  void _carregarSecoesConcluidasDoStorage(
-    String educandoId,
-    SharedPreferences prefs,
-  ) {
-    final prefix = '$_storageEducandoKey$educandoId$_completedSectionPrefix';
-    final completed = prefs
-        .getKeys()
-        .where((key) => key.startsWith(prefix) && (prefs.getBool(key) ?? false))
-        .map((key) => key.replaceFirst(prefix, ''))
-        .toSet();
-
-    _secoesConcluidasCache[educandoId] = completed;
+    _aplicarPayloadsEnviadosEmMemoria(educandoId);
   }
 
   Future<void> _carregarRespostasDoBackend(String educandoId) async {
@@ -148,7 +109,10 @@ class TriagemService {
         final data = Map<String, dynamic>.from(sectionData);
         var carregouRespostaDaSecao = false;
         for (final pergunta in secao.perguntas) {
-          final backendKey = pergunta.codigoBackend;
+          final backendKey = _normalizarCampoBackendParaLeitura(
+            sectionKey,
+            pergunta.codigoBackend,
+          );
           if (backendKey.isEmpty || !data.containsKey(backendKey)) continue;
 
           final value = data[backendKey];
@@ -161,25 +125,15 @@ class TriagemService {
               'resposta_aberta',
               respostaAbertaValor: resposta,
             );
-            await _salvarRespostaLocal(
-              educandoId,
-              pergunta.codigo,
-              'resposta_aberta',
-              resposta,
-            );
           } else {
             pergunta.setResposta(resposta);
-            await _salvarRespostaLocal(
-              educandoId,
-              pergunta.codigo,
-              resposta,
-              null,
-            );
           }
         }
 
         if (carregouRespostaDaSecao) {
-          await marcarSecaoConcluida(educandoId, secao.codigo);
+          _secoesConcluidasCache
+              .putIfAbsent(educandoId, () => <String>{})
+              .add(secao.codigo);
         }
       }
     } catch (e) {
@@ -326,61 +280,43 @@ class TriagemService {
     String valor, {
     String? respostaAberta,
   }) async {
-    // Salvar localmente
-    await _salvarRespostaLocal(
-      educandoId,
-      perguntaCodigo,
-      valor,
-      respostaAberta,
-    );
-
-    // Atualizar cache do educando
     final pergunta = buscarPergunta(educandoId, perguntaCodigo);
     if (pergunta != null) {
       pergunta.setResposta(valor, respostaAbertaValor: respostaAberta);
     }
-
-    // Enviar para o backend (fila)
-    await _adicionarNaFilaSync(
-      educandoId,
-      perguntaCodigo,
-      valor,
-      respostaAberta,
-    );
-
-    await _sincronizarBackend();
-  }
-
-  Future<void> _salvarRespostaLocal(
-    String educandoId,
-    String perguntaCodigo,
-    String valor,
-    String? respostaAberta,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-    final key = '$_storageEducandoKey${educandoId}_$perguntaCodigo';
-
-    final respostaData = {
-      'valor': valor,
-      'respostaAberta': respostaAberta,
-      'data': DateTime.now().toIso8601String(),
-    };
-
-    await prefs.setString(key, json.encode(respostaData));
   }
 
   Future<void> marcarSecaoConcluida(
     String educandoId,
     String secaoCodigo,
   ) async {
-    final prefs = await SharedPreferences.getInstance();
-    final key =
-        '$_storageEducandoKey$educandoId$_completedSectionPrefix$secaoCodigo';
-
-    await prefs.setBool(key, true);
     _secoesConcluidasCache
         .putIfAbsent(educandoId, () => <String>{})
         .add(secaoCodigo);
+
+    final secao = buscarSecaoPorCodigo(educandoId, secaoCodigo);
+    if (secao == null) return;
+
+    final payload = <String, dynamic>{};
+    for (final pergunta in secao.perguntas) {
+      if (!pergunta.temResposta || pergunta.codigoBackend.isEmpty) continue;
+
+      final valor = pergunta.respostaExibida;
+      if (valor.isNotEmpty) {
+        payload[pergunta.codigoBackend] = valor;
+      }
+    }
+
+    if (payload.isNotEmpty) {
+      final sectionKey = _mapearSecaoParaApi(secao.codigo);
+      final normalizedPayload = _isSecaoSuportadaPelaApiMobile(sectionKey)
+          ? _prepararPayloadParaApi(sectionKey, payload)
+          : _prepararPayloadParaScreening(sectionKey, payload);
+
+      if (normalizedPayload.isNotEmpty) {
+        _registrarPayloadEnviado(educandoId, secao.codigo, normalizedPayload);
+      }
+    }
   }
 
   bool isSecaoConcluida(String educandoId, String secaoCodigo) {
@@ -450,107 +386,26 @@ class TriagemService {
   Future<void> resetarRespostasEducando(String educandoId) async {
     // Limpar cache
     _respostasCache.remove(educandoId);
+    _secoesConcluidasCache.remove(educandoId);
+    _payloadsEnviadosCache.remove(educandoId);
 
-    // Limpar storage
-    await _limparStorageEducando(educandoId);
+    await _apiService.createNewTriage(childId: educandoId);
 
-    // Recarregar respostas (vazias)
+    // Recarregar respostas a partir do backend
     await carregarRespostasSalvas(educandoId);
   }
 
-  Future<void> _limparStorageEducando(String educandoId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final prefix = '$_storageEducandoKey${educandoId}_';
-    final keys = prefs.getKeys();
-
-    for (var key in keys) {
-      if (key.startsWith(prefix)) {
-        await prefs.remove(key);
-      }
-    }
-  }
-
   // ============================================================
-  // SINCRONIZAÇÃO (simplificada)
+  // BACKEND
   // ============================================================
 
   Future<void> sincronizarBackend() async {
-    await _sincronizarBackend();
-  }
-
-  Future<void> _sincronizarBackend() async {
-    if (_isSyncing) return;
-    _isSyncing = true;
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final queue = _getSyncQueue(prefs);
-
-      if (queue.isEmpty) {
-        _isSyncing = false;
-        return;
-      }
-
-      final secoesPendentes = <String, Set<String>>{};
-      for (final item in queue) {
-        final educandoId = item['educandoId']?.toString();
-        final perguntaCodigo = item['perguntaCodigo']?.toString();
-        if (educandoId == null || perguntaCodigo == null) continue;
-
-        final secao = _buscarSecaoDaPergunta(educandoId, perguntaCodigo);
-        if (secao == null) continue;
-
-        secoesPendentes
-            .putIfAbsent(educandoId, () => <String>{})
-            .add(secao.codigo);
-      }
-
-      for (final entry in secoesPendentes.entries) {
-        for (final secaoCodigo in entry.value) {
-          await enviarSecaoCompleta(entry.key, secaoCodigo);
-        }
-      }
-
-      await prefs.remove(_syncQueueKey);
-    } catch (e) {
-      debugPrint('Erro na sincronização: $e');
-    } finally {
-      _isSyncing = false;
+    for (final entry in _respostasCache.entries) {
+      await _carregarRespostasDoBackend(entry.key);
     }
-  }
-
-  List<Map<String, dynamic>> _getSyncQueue(SharedPreferences prefs) {
-    final queueString = prefs.getString(_syncQueueKey);
-    if (queueString == null) return [];
-    try {
-      return List<Map<String, dynamic>>.from(json.decode(queueString));
-    } catch (e) {
-      return [];
-    }
-  }
-
-  Future<void> _adicionarNaFilaSync(
-    String educandoId,
-    String perguntaCodigo,
-    String valor,
-    String? respostaAberta,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-    final queue = _getSyncQueue(prefs);
-
-    queue.add({
-      'educandoId': educandoId,
-      'perguntaCodigo': perguntaCodigo,
-      'valor': valor,
-      'respostaAberta': respostaAberta,
-      'timestamp': DateTime.now().toIso8601String(),
-    });
-
-    await prefs.setString(_syncQueueKey, json.encode(queue));
   }
 
   Future<void> finalizarTriagem(String childId, {String? observations}) async {
-    await _sincronizarBackend();
     await _apiService.completeTriage(
       childId: childId,
       observations: observations,
@@ -576,7 +431,17 @@ class TriagemService {
 
     final sectionKey = _mapearSecaoParaApi(secao.codigo);
     if (!_isSecaoSuportadaPelaApiMobile(sectionKey)) {
-      debugPrint('ℹ️ Secção $sectionKey guardada localmente na app guardian.');
+      final screeningPayload = _prepararPayloadParaScreening(
+        sectionKey,
+        payload,
+      );
+      await _apiService.submitScreeningTriageSection(
+        childId: childId,
+        sectionKey: sectionKey,
+        payload: screeningPayload,
+      );
+      _registrarPayloadEnviado(childId, secao.codigo, screeningPayload);
+      debugPrint('✅ Secção ${secao.codigo} enviada para o backend');
       return;
     }
 
@@ -588,7 +453,90 @@ class TriagemService {
       sectionKey: sectionKey,
       payload: apiPayload,
     );
+    _registrarPayloadEnviado(childId, secao.codigo, apiPayload);
     debugPrint('✅ Secção ${secao.codigo} enviada para o backend');
+  }
+
+  void _registrarPayloadEnviado(
+    String childId,
+    String secaoCodigo,
+    Map<String, dynamic> payload,
+  ) {
+    _payloadsEnviadosCache.putIfAbsent(
+      childId,
+      () => <String, Map<String, dynamic>>{},
+    )[secaoCodigo] = Map<String, dynamic>.from(
+      payload,
+    );
+    _secoesConcluidasCache
+        .putIfAbsent(childId, () => <String>{})
+        .add(secaoCodigo);
+  }
+
+  void _aplicarPayloadsEnviadosEmMemoria(String educandoId) {
+    final payloadsPorSecao = _payloadsEnviadosCache[educandoId];
+    if (payloadsPorSecao == null || payloadsPorSecao.isEmpty) return;
+
+    final secoes = _respostasCache[educandoId];
+    if (secoes == null) return;
+
+    for (final entry in payloadsPorSecao.entries) {
+      SecaoTriagem? secao;
+      for (final item in secoes) {
+        if (item.codigo == entry.key) {
+          secao = item;
+          break;
+        }
+      }
+
+      if (secao == null) continue;
+
+      final payload = entry.value;
+      for (final pergunta in secao.perguntas) {
+        final backendKey = _normalizarCampoBackendParaLeitura(
+          _mapearSecaoParaApi(secao.codigo),
+          pergunta.codigoBackend,
+        );
+        final value = payload[backendKey];
+        if (value == null || value.toString().isEmpty) continue;
+
+        if (pergunta.tipo == TipoPergunta.register) {
+          pergunta.setResposta(
+            'resposta_aberta',
+            respostaAbertaValor: value.toString(),
+          );
+        } else {
+          pergunta.setResposta(value.toString());
+        }
+      }
+
+      _secoesConcluidasCache
+          .putIfAbsent(educandoId, () => <String>{})
+          .add(secao.codigo);
+    }
+  }
+
+  String _normalizarCampoBackendParaLeitura(
+    String sectionKey,
+    String codigoBackend,
+  ) {
+    if (codigoBackend.isEmpty) return codigoBackend;
+
+    final aliases = _aliasesPorSecao[sectionKey];
+    if (aliases == null) return codigoBackend;
+
+    return aliases[codigoBackend] ?? codigoBackend;
+  }
+
+  Map<String, dynamic> _prepararPayloadParaScreening(
+    String sectionKey,
+    Map<String, dynamic> payload,
+  ) {
+    if (sectionKey == 'mental_health') {
+      return Map<String, dynamic>.from(payload);
+    }
+
+    return _prepararPayloadParaApi(sectionKey, payload);
   }
 
   bool _isSecaoSuportadaPelaApiMobile(String sectionKey) {
@@ -768,23 +716,6 @@ class TriagemService {
     },
   };
 
-  SecaoTriagem? _buscarSecaoDaPergunta(
-    String educandoId,
-    String perguntaCodigo,
-  ) {
-    final secoes = _respostasCache[educandoId];
-    if (secoes == null) return null;
-
-    for (final secao in secoes) {
-      if (secao.perguntas.any(
-        (pergunta) => pergunta.codigo == perguntaCodigo,
-      )) {
-        return secao;
-      }
-    }
-    return null;
-  }
-
   String _mapearSecaoParaApi(String codigo) {
     const map = {
       'I': 'school_history',
@@ -799,7 +730,5 @@ class TriagemService {
     return map[codigo] ?? codigo;
   }
 
-  Future<void> dispose() async {
-    await _sincronizarBackend();
-  }
+  Future<void> dispose() async {}
 }
