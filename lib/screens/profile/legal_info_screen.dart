@@ -132,7 +132,7 @@ const List<LegalSection> _termsSections = [
   LegalSection(
     title: '1. Aceitação dos termos',
     body:
-        'Ao utilizar a app UNO, o utilizador confirma que leu e aceita estes termos. Caso não concorde, deve interromper o uso da aplicação.',
+        'Ao utilizar a app Plasir, o utilizador confirma que leu e aceita estes termos. Caso não concorde, deve interromper o uso da aplicação.',
   ),
   LegalSection(
     title: '2. Finalidade da app',

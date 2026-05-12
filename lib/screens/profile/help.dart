@@ -25,7 +25,7 @@ class HelpScreen extends StatelessWidget {
         title: Column(
           children: [
             Text(
-              'UNO',
+              'PLASIR',
               style: GoogleFonts.poppins(
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
