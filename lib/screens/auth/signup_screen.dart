@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/core/api/api_service.dart';
 import 'package:uno/screens/auth/login_screen.dart';
+import 'package:uno/services/chat_service.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class SignupScreen extends StatefulWidget {
@@ -227,6 +228,7 @@ class _SignupScreenState extends State<SignupScreen> {
       );
 
       debugPrint('📦 SignupScreen: Resposta do registro: $response');
+      await ChatService().initFromStoredUser();
 
       if (mounted) {
         setState(() {

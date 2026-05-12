@@ -1,6 +1,7 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:uno/core/api/api_service.dart';
+import 'package:uno/services/chat_service.dart';
+import 'package:uno/services/message_notification_service.dart';
 
 /// Gerenciador centralizado de autenticação
 class AuthManager {
@@ -92,6 +93,8 @@ class AuthManager {
       await _apiService.logout();
     } finally {
       await _apiService.clearAllData();
+      await MessageNotificationService().stopListening();
+      ChatService().reset();
       _notifyListeners(false);
     }
   }
@@ -100,6 +103,8 @@ class AuthManager {
   Future<void> handleTokenExpired() async {
     // Limpar dados locais
     await _apiService.clearAllData();
+    await MessageNotificationService().stopListening();
+    ChatService().reset();
 
     // Notificar listeners
     _notifyListeners(false);
@@ -137,6 +142,8 @@ class AuthManager {
   Future<void> clearInvalidToken() async {
     debugPrint('🧹 AuthManager: Limpando token inválido');
     await _apiService.clearAllData();
+    await MessageNotificationService().stopListening();
+    ChatService().reset();
     _notifyListeners(false);
   }
 }

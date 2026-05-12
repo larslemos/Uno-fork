@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/core/api/api_service.dart';
+import 'package:uno/screens/home/mensagens_screen.dart';
 import 'package:uno/screens/profile/help.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 import 'package:uno/screens/profile/account.dart';
@@ -323,7 +324,7 @@ class _PerfilScreenState extends State<PerfilScreen> {
                                     title: 'Conversas',
                                     onTap: () {
                                       _navigateToScreen(
-                                        _PlaceholderScreen(title: 'Conversas'),
+                                        const MensagensScreen(),
                                       );
                                     },
                                   ),
@@ -603,43 +604,6 @@ class _PerfilScreenState extends State<PerfilScreen> {
       color: Colors.grey[200],
       indent: 16,
       endIndent: 16,
-    );
-  }
-}
-
-// Tela temporária para placeholders
-class _PlaceholderScreen extends StatelessWidget {
-  final String title;
-
-  const _PlaceholderScreen({required this.title});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color.fromARGB(255, 251, 247, 239),
-      appBar: AppBar(
-        backgroundColor: const Color.fromARGB(255, 251, 247, 239),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF1F294E)),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          title,
-          style: GoogleFonts.poppins(
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-            color: const Color(0xFF1F294E),
-          ),
-        ),
-        centerTitle: true,
-      ),
-      body: Center(
-        child: Text(
-          'Tela: $title',
-          style: GoogleFonts.poppins(fontSize: 16, color: Colors.grey[600]),
-        ),
-      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:uno/screens/auth/login_screen.dart';
 import 'package:uno/screens/auth/signup_screen.dart';
 import 'package:uno/services/deep_link_service.dart';
 import 'package:uno/services/chat_service.dart'; // ⭐ ADICIONAR
+import 'package:uno/services/message_notification_service.dart';
 import 'package:uno/widgets/bottom_nav_bar.dart';
 import 'package:uno/debug_screen.dart';
 import 'firebase_options.dart';
@@ -132,6 +133,7 @@ class _AuthCheckerState extends State<AuthChecker> {
 
             if (initialized) {
               debugPrint('✅ ChatService inicializado com sucesso');
+              await MessageNotificationService().startListening();
               _isAuthenticated = true;
             } else {
               debugPrint('⚠️ ChatService falhou, mas continuando com auth');

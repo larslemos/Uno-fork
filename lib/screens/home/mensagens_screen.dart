@@ -5,6 +5,7 @@ import 'package:uno/mensagens%20chat/buscar_usuarios_screen.dart';
 import 'package:uno/mensagens%20chat/chat_requests_screen.dart';
 import 'package:uno/messages/hat_messages_screen.dart';
 import 'package:uno/services/chat_service.dart';
+import 'package:uno/services/message_notification_service.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class MensagensScreen extends StatefulWidget {
@@ -38,11 +39,10 @@ class _MensagensScreenState extends State<MensagensScreen> {
       _isWaiting = true;
     });
 
-    // Verificar se o chat está inicializado (agora é instantâneo)
-    final isReady = _chatService.isInitialized;
-
-    // Se não estiver, espera um pouco (fallback)
-    final ready = isReady || await _chatService.waitForInitialization();
+    final ready =
+        _chatService.isInitialized ||
+        await _chatService.initFromStoredUser() ||
+        await _chatService.waitForInitialization();
 
     if (mounted) {
       setState(() {
@@ -60,6 +60,7 @@ class _MensagensScreenState extends State<MensagensScreen> {
           ),
         );
       } else {
+        await MessageNotificationService().startListening();
         debugPrint('✅ ChatService pronto no MensagensScreen');
       }
     }
@@ -260,11 +261,11 @@ class _MensagensScreenState extends State<MensagensScreen> {
             final data = doc.data() as Map<String, dynamic>;
             final participantesNomes =
                 data['participantes_nomes'] as Map<String, dynamic>;
-            final currentBackendId = _chatService.getCurrentBackendUserId();
+            final currentUid = _chatService.getCurrentFirebaseUid();
 
             String outroNome = '';
             for (var entry in participantesNomes.entries) {
-              if (entry.key != currentBackendId) {
+              if (entry.key != currentUid) {
                 outroNome = entry.value;
                 break;
               }
@@ -321,11 +322,11 @@ class _MensagensScreenState extends State<MensagensScreen> {
     final data = conversaDoc.data() as Map<String, dynamic>;
     final participantesNomes =
         data['participantes_nomes'] as Map<String, dynamic>;
-    final currentBackendId = _chatService.getCurrentBackendUserId();
+    final currentUid = _chatService.getCurrentFirebaseUid();
 
     String outroNome = 'Usuário';
     for (var entry in participantesNomes.entries) {
-      if (entry.key != currentBackendId) {
+      if (entry.key != currentUid) {
         outroNome = entry.value;
         break;
       }

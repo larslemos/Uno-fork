@@ -44,7 +44,10 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
       '🔄 SearchUsersScreen: Aguardando inicialização do ChatService...',
     );
 
-    final isReady = await _chatService.waitForInitialization();
+    final isReady =
+        _chatService.isInitialized ||
+        await _chatService.initFromStoredUser() ||
+        await _chatService.waitForInitialization();
 
     if (mounted) {
       setState(() {

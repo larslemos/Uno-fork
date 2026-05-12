@@ -173,13 +173,10 @@ class _ChatMessagesScreenState extends State<ChatMessagesScreen> {
                   itemBuilder: (context, index) {
                     final messageDoc = messages[index];
                     final data = messageDoc.data() as Map<String, dynamic>;
-                    final currentBackendId = _chatService
-                        .getCurrentBackendUserId();
-                    final remetenteBackendId =
-                        data['remetente_backend_id'] as String?;
+                    final currentUid = _chatService.getCurrentFirebaseUid();
+                    final remetenteUid = data['remetente_uid'] as String?;
 
-                    // Comparar usando backend IDs
-                    final isMe = remetenteBackendId == currentBackendId;
+                    final isMe = remetenteUid == currentUid;
                     final timestamp = data['timestamp'];
                     final tipo = data['tipo'] ?? 'texto';
 

@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/core/api/api_service.dart';
 import 'package:uno/models/educando_data.dart';
+import 'package:uno/screens/home/mensagens_screen.dart';
 import 'package:uno/screens/home/register.dart';
 import 'package:uno/screens/triagem/triagem_screen.dart';
+import 'package:uno/services/chat_service.dart';
+import 'package:uno/services/message_notification_service.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -14,6 +17,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final ChatService _chatService = ChatService();
   List<EducandoData> _educandos = [];
   bool _isLoading = true;
   bool _isRefreshing = false;
@@ -23,6 +27,16 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _carregarEducandos();
+    _prepararMensagens();
+  }
+
+  Future<void> _prepararMensagens() async {
+    final ready =
+        _chatService.isInitialized || await _chatService.initFromStoredUser();
+    if (ready) {
+      await MessageNotificationService().startListening();
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _carregarEducandos() async {
@@ -214,14 +228,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       color: Color(0xFF1F294E),
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.notifications_none_outlined,
-                      color: Colors.grey,
-                      size: 28,
-                    ),
-                    onPressed: () {},
-                  ),
+                  _buildNotificationBell(),
                 ],
               ),
               const SizedBox(height: 10),
@@ -248,6 +255,73 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildNotificationBell() {
+    if (!_chatService.isInitialized) {
+      return IconButton(
+        icon: const Icon(
+          Icons.notifications_none_outlined,
+          color: Colors.grey,
+          size: 28,
+        ),
+        onPressed: _openMessages,
+      );
+    }
+
+    return StreamBuilder<int>(
+      stream: _chatService.getTotalUnreadCount(),
+      builder: (context, snapshot) {
+        final unread = snapshot.data ?? 0;
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            IconButton(
+              icon: Icon(
+                unread > 0
+                    ? Icons.notifications_active_outlined
+                    : Icons.notifications_none_outlined,
+                color: unread > 0 ? const Color(0xFF1F294E) : Colors.grey,
+                size: 28,
+              ),
+              onPressed: _openMessages,
+            ),
+            if (unread > 0)
+              Positioned(
+                right: 6,
+                top: 6,
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 18,
+                    minHeight: 18,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  decoration: const BoxDecoration(
+                    color: Colors.red,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    unread > 99 ? '99+' : '$unread',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _openMessages() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const MensagensScreen()),
     );
   }
 

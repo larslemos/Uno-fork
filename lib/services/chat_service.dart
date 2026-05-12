@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:uno/core/api/api_service.dart';
@@ -12,8 +13,10 @@ class ChatService {
   final ApiService _apiService = ApiService();
 
   String? _currentBackendUserId;
-  String? _currentFirebaseUid; // NOVO: guardar o UID do Firebase
+  String? _currentFirebaseUid;
   bool _isInitialized = false;
+
+  static const String _usersCollection = 'usuarios_mensagens';
 
   // ============================================================
   // INICIALIZAÇÃO - ATRIBUINDO UM UID
@@ -32,30 +35,11 @@ class ChatService {
       );
       _currentBackendUserId = backendUserId;
 
-      // 1. Verificar se o usuário já tem um UID no Firestore
-      final existingUser = await _getUserByBackendId(backendUserId);
+      final userData = await _apiService.getUserData();
+      final profile = _extractUserProfile(userData, fallbackId: backendUserId);
+      _currentFirebaseUid = _generateUid(backendUserId);
 
-      if (existingUser != null) {
-        // Usuário já existe, usar o UID existente
-        _currentFirebaseUid = existingUser['firebase_uid'];
-        debugPrint('✅ Usuário já possui UID: $_currentFirebaseUid');
-      } else {
-        // 2. Criar um novo UID único para o usuário
-        _currentFirebaseUid = _generateUid(backendUserId);
-
-        // 3. Salvar o mapeamento no Firestore
-        await _firestore.collection('usuarios').doc(_currentFirebaseUid).set({
-          'backend_user_id': backendUserId,
-          'firebase_uid': _currentFirebaseUid,
-          'nome': await _getUserNome(backendUserId),
-          'criado_em': FieldValue.serverTimestamp(),
-          'ultimo_acesso': FieldValue.serverTimestamp(),
-        });
-
-        debugPrint(
-          '✅ Novo UID criado: $_currentFirebaseUid para backend_id: $backendUserId',
-        );
-      }
+      await _upsertMessagingUser(profile);
 
       _isInitialized = true;
       debugPrint('✅ ChatService inicializado com sucesso!');
@@ -67,46 +51,91 @@ class ChatService {
     }
   }
 
-  /// Gerar um UID único baseado no backend_user_id
+  /// Inicializa o chat usando os dados do usuário já autenticado no app.
+  Future<bool> initFromStoredUser() async {
+    final userData = await _apiService.getUserData();
+    final backendUserId = _extractBackendUserId(userData);
+    if (backendUserId == null || backendUserId.isEmpty) {
+      debugPrint('⚠️ Não foi possível inicializar chat: usuário sem ID');
+      return false;
+    }
+    return init(backendUserId);
+  }
+
+  /// Gerar um UID próprio para mensagens sem expor diretamente o ID do backend.
   String _generateUid(String backendUserId) {
-    // Opção 1: Usar o próprio backend_user_id como UID (mais simples)
-    return backendUserId;
-
-    // Opção 2: Criar um hash único (se preferir)
-    // import 'dart:convert';
-    // final bytes = utf8.encode(backendUserId);
-    // return base64Url.encode(bytes).replaceAll('=', '');
+    final encoded = base64Url.encode(utf8.encode(backendUserId));
+    return 'msg_${encoded.replaceAll('=', '')}';
   }
 
-  /// Buscar usuário pelo backend_id no Firestore
-  Future<Map<String, dynamic>?> _getUserByBackendId(
-    String backendUserId,
-  ) async {
-    try {
-      final query = await _firestore
-          .collection('usuarios')
-          .where('backend_user_id', isEqualTo: backendUserId)
-          .limit(1)
-          .get();
+  Future<void> _upsertMessagingUser(Map<String, String> profile) async {
+    final uid = _currentFirebaseUid;
+    if (uid == null) return;
 
-      if (query.docs.isNotEmpty) {
-        return query.docs.first.data();
-      }
-      return null;
-    } catch (e) {
-      debugPrint('❌ Erro ao buscar usuário: $e');
-      return null;
+    try {
+      await _firestore.collection(_usersCollection).doc(uid).set({
+        'backend_user_id': profile['backend_user_id'],
+        'firebase_uid': uid,
+        'nome': profile['nome'],
+        'nome_lower': profile['nome']!.toLowerCase(),
+        'email': profile['email'],
+        'email_lower': profile['email']!.toLowerCase(),
+        'avatar': profile['avatar'],
+        'ativo': true,
+        'criado_em': FieldValue.serverTimestamp(),
+        'ultimo_acesso': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      debugPrint('✅ Perfil de mensagens pronto: $uid');
+    } on FirebaseException catch (e) {
+      debugPrint(
+        '❌ Firestore bloqueou o perfil de mensagens (${e.code}): ${e.message}. Como não vamos usar Firebase Auth, confirme as regras do Firestore.',
+      );
+      rethrow;
     }
   }
 
-  /// Buscar nome do usuário no backend
-  Future<String> _getUserNome(String backendUserId) async {
-    try {
-      final userData = await _apiService.getUserById(backendUserId);
-      return userData?['full_name'] ?? userData?['name'] ?? 'Usuário';
-    } catch (e) {
-      return 'Usuário';
-    }
+  String? _extractBackendUserId(Map<String, dynamic>? userData) {
+    if (userData == null) return null;
+
+    final user = userData['user'];
+    if (user is Map && user['id'] != null) return user['id'].toString();
+
+    final person = userData['person'];
+    if (person is Map && person['id'] != null) return person['id'].toString();
+
+    return userData['id']?.toString();
+  }
+
+  Map<String, String> _extractUserProfile(
+    Map<String, dynamic>? userData, {
+    required String fallbackId,
+  }) {
+    final user = userData?['user'] is Map
+        ? Map<String, dynamic>.from(userData!['user'])
+        : <String, dynamic>{};
+    final person = userData?['person'] is Map
+        ? Map<String, dynamic>.from(userData!['person'])
+        : <String, dynamic>{};
+
+    final nome =
+        person['full_name'] ??
+        person['name'] ??
+        user['full_name'] ??
+        user['name'] ??
+        userData?['full_name'] ??
+        userData?['name'] ??
+        'Usuário';
+    final email = user['email'] ?? person['email'] ?? userData?['email'] ?? '';
+    final avatar =
+        user['avatar'] ?? person['avatar'] ?? userData?['avatar'] ?? '';
+
+    return {
+      'backend_user_id': fallbackId,
+      'nome': nome.toString(),
+      'email': email.toString(),
+      'avatar': avatar.toString(),
+    };
   }
 
   /// Aguardar inicialização
@@ -125,7 +154,7 @@ class ChatService {
 
   bool get isInitialized => _isInitialized;
   String? getCurrentBackendUserId() => _currentBackendUserId;
-  String? getCurrentFirebaseUid() => _currentFirebaseUid; // NOVO
+  String? getCurrentFirebaseUid() => _currentFirebaseUid;
 
   void reset() {
     _currentBackendUserId = null;
@@ -170,7 +199,10 @@ class ChatService {
       if (existingConversation != null) return existingConversation;
 
       final userData = await _apiService.getUserData();
-      final meuNome = userData?['person']?['full_name'] ?? 'Eu';
+      final meuNome = _extractUserProfile(
+        userData,
+        fallbackId: _currentBackendUserId ?? '',
+      )['nome'];
 
       final doc = await _firestore.collection('conversas').add({
         'participantes_uids': [_currentFirebaseUid, outroUid],
@@ -216,7 +248,7 @@ class ChatService {
   Future<String?> _getFirebaseUidByBackendId(String backendUserId) async {
     try {
       final query = await _firestore
-          .collection('usuarios')
+          .collection(_usersCollection)
           .where('backend_user_id', isEqualTo: backendUserId)
           .limit(1)
           .get();
@@ -225,14 +257,7 @@ class ChatService {
         return query.docs.first.id; // O ID do documento é o UID
       }
 
-      // Se não existe, criar um novo UID para esse usuário
-      final novoUid = _generateUid(backendUserId);
-      await _firestore.collection('usuarios').doc(novoUid).set({
-        'backend_user_id': backendUserId,
-        'firebase_uid': novoUid,
-        'criado_em': FieldValue.serverTimestamp(),
-      });
-      return novoUid;
+      return null;
     } catch (e) {
       debugPrint('❌ Erro ao buscar UID: $e');
       return null;
@@ -281,6 +306,7 @@ class ChatService {
 
       await _firestore.collection('conversas').doc(conversaId).update({
         'ultima_mensagem': texto,
+        'ultima_remetente_uid': _currentFirebaseUid,
         'ultima_atualizacao': FieldValue.serverTimestamp(),
       });
 
@@ -332,30 +358,77 @@ class ChatService {
     }
   }
 
+  /// Contar todas as mensagens não lidas do usuário atual.
+  Stream<int> getTotalUnreadCount() {
+    if (!_isInitialized) {
+      return Stream<int>.value(0);
+    }
+
+    return getConversations().asyncMap((snapshot) async {
+      var total = 0;
+      for (final conversa in snapshot.docs) {
+        total += await getUnreadCount(conversa.id);
+      }
+      return total;
+    });
+  }
+
   // ============================================================
   // BUSCA DE USUÁRIOS
   // ============================================================
-  // chat_service.dart
   Future<List<Map<String, dynamic>>> searchUsers(String query) async {
     if (!_isInitialized) {
       throw Exception('ChatService não inicializado.');
     }
 
-    if (query.isEmpty) return [];
-
     try {
-      // Chama o método do ApiService
-      final users = await _apiService.searchUsers(query);
+      final text = query.trim().toLowerCase();
+      final docs = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
 
-      // Mapeia os dados para o formato esperado pela tela
-      return users.map((user) {
-        return {
-          'backend_user_id': user['id']?.toString() ?? '',
-          'nome': user['full_name'] ?? user['name'] ?? 'Usuário',
-          'email': user['email'] ?? '',
-          'avatar': user['avatar'] ?? '',
+      if (text.isEmpty) {
+        final snapshot = await _firestore
+            .collection(_usersCollection)
+            .limit(50)
+            .get();
+        docs.addAll(snapshot.docs);
+      } else {
+        final byName = await _firestore
+            .collection(_usersCollection)
+            .orderBy('nome_lower')
+            .startAt([text])
+            .endAt(['$text\uf8ff'])
+            .limit(25)
+            .get();
+
+        final byEmail = await _firestore
+            .collection(_usersCollection)
+            .orderBy('email_lower')
+            .startAt([text])
+            .endAt(['$text\uf8ff'])
+            .limit(25)
+            .get();
+
+        docs.addAll(byName.docs);
+        docs.addAll(byEmail.docs);
+      }
+
+      final unique = <String, Map<String, dynamic>>{};
+      for (final doc in docs) {
+        if (doc.id == _currentFirebaseUid) continue;
+        final data = doc.data();
+        if (data['ativo'] == false) continue;
+        unique[doc.id] = {
+          'backend_user_id': data['backend_user_id']?.toString() ?? '',
+          'firebase_uid': doc.id,
+          'nome': data['nome']?.toString() ?? 'Usuário',
+          'email': data['email']?.toString() ?? '',
+          'avatar': data['avatar']?.toString() ?? '',
         };
-      }).toList();
+      }
+
+      final users = unique.values.toList()
+        ..sort((a, b) => a['nome'].toString().compareTo(b['nome'].toString()));
+      return users;
     } catch (e) {
       debugPrint('❌ Erro ao buscar usuários: $e');
       return [];
@@ -376,12 +449,21 @@ class ChatService {
 
     try {
       final userData = await _apiService.getUserData();
-      final meuNome = userData?['person']?['full_name'] ?? 'Usuário';
+      final meuNome = _extractUserProfile(
+        userData,
+        fallbackId: _currentBackendUserId ?? '',
+      )['nome'];
+      final toUid = await _getFirebaseUidByBackendId(toBackendUserId);
+      if (toUid == null) {
+        debugPrint('⚠️ Destinatário sem perfil de mensagens: $toBackendUserId');
+        return false;
+      }
 
       await _firestore.collection('solicitacoes_chat').add({
         'remetente_uid': _currentFirebaseUid,
         'remetente_backend_id': _currentBackendUserId,
         'remetente_nome': meuNome,
+        'destinatario_uid': toUid,
         'destinatario_backend_id': toBackendUserId,
         'destinatario_nome': toUserNome,
         'mensagem_inicial': mensagemInicial,
@@ -404,7 +486,7 @@ class ChatService {
 
     return _firestore
         .collection('solicitacoes_chat')
-        .where('destinatario_backend_id', isEqualTo: _currentBackendUserId)
+        .where('destinatario_uid', isEqualTo: _currentFirebaseUid)
         .where('status', isEqualTo: 'pendente')
         .orderBy('criado_em', descending: true)
         .snapshots();
@@ -438,10 +520,25 @@ class ChatService {
       );
 
       if (conversaId != null && data['mensagem_inicial'].isNotEmpty) {
-        await sendMessage(
-          conversaId: conversaId,
-          texto: data['mensagem_inicial'],
-        );
+        final texto = data['mensagem_inicial'].toString();
+        await _firestore
+            .collection('conversas')
+            .doc(conversaId)
+            .collection('mensagens')
+            .add({
+              'texto': texto,
+              'remetente_uid': data['remetente_uid'],
+              'remetente_backend_id': data['remetente_backend_id'],
+              'timestamp': FieldValue.serverTimestamp(),
+              'lida': false,
+              'tipo': 'texto',
+            });
+
+        await _firestore.collection('conversas').doc(conversaId).update({
+          'ultima_mensagem': texto,
+          'ultima_remetente_uid': data['remetente_uid'],
+          'ultima_atualizacao': FieldValue.serverTimestamp(),
+        });
       }
 
       return conversaId;
