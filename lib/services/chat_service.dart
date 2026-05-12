@@ -18,6 +18,25 @@ class ChatService {
 
   static const String _usersCollection = 'usuarios_mensagens';
 
+  Future<String> getUserNameByBackendId(String backendUserId) async {
+    try {
+      final query = await _firestore
+          .collection('usuarios_mensagens')
+          .where('backend_user_id', isEqualTo: backendUserId)
+          .limit(1)
+          .get();
+
+      if (query.docs.isNotEmpty) {
+        return query.docs.first.data()['nome'] ?? 'Usuário';
+      }
+
+      return 'Usuário';
+    } catch (e) {
+      debugPrint('Erro ao buscar nome: $e');
+      return 'Usuário';
+    }
+  }
+
   // ============================================================
   // INICIALIZAÇÃO - ATRIBUINDO UM UID
   // ============================================================
@@ -443,7 +462,6 @@ class ChatService {
   Future<bool> sendChatRequest({
     required String toBackendUserId,
     required String toUserNome,
-    required String mensagemInicial,
   }) async {
     if (!_isInitialized) return false;
 
@@ -459,6 +477,18 @@ class ChatService {
         return false;
       }
 
+      final existingConversation = await _checkExistingConversation(toUid);
+      if (existingConversation != null) {
+        debugPrint('ℹ️ Conversa já existe com $toBackendUserId');
+        return true;
+      }
+
+      final existingRequest = await _findPendingRequestWith(toUid);
+      if (existingRequest != null) {
+        debugPrint('ℹ️ Pedido pendente já existe com $toBackendUserId');
+        return true;
+      }
+
       await _firestore.collection('solicitacoes_chat').add({
         'remetente_uid': _currentFirebaseUid,
         'remetente_backend_id': _currentBackendUserId,
@@ -466,7 +496,6 @@ class ChatService {
         'destinatario_uid': toUid,
         'destinatario_backend_id': toBackendUserId,
         'destinatario_nome': toUserNome,
-        'mensagem_inicial': mensagemInicial,
         'status': 'pendente',
         'criado_em': FieldValue.serverTimestamp(),
       });
@@ -478,6 +507,28 @@ class ChatService {
     }
   }
 
+  Future<String?> _findPendingRequestWith(String outroUid) async {
+    final sent = await _firestore
+        .collection('solicitacoes_chat')
+        .where('remetente_uid', isEqualTo: _currentFirebaseUid)
+        .where('destinatario_uid', isEqualTo: outroUid)
+        .where('status', isEqualTo: 'pendente')
+        .limit(1)
+        .get();
+    if (sent.docs.isNotEmpty) return sent.docs.first.id;
+
+    final received = await _firestore
+        .collection('solicitacoes_chat')
+        .where('remetente_uid', isEqualTo: outroUid)
+        .where('destinatario_uid', isEqualTo: _currentFirebaseUid)
+        .where('status', isEqualTo: 'pendente')
+        .limit(1)
+        .get();
+    if (received.docs.isNotEmpty) return received.docs.first.id;
+
+    return null;
+  }
+
   /// Obter solicitações pendentes
   Stream<QuerySnapshot> getPendingChatRequests() {
     if (!_isInitialized) {
@@ -487,6 +538,20 @@ class ChatService {
     return _firestore
         .collection('solicitacoes_chat')
         .where('destinatario_uid', isEqualTo: _currentFirebaseUid)
+        .where('status', isEqualTo: 'pendente')
+        .orderBy('criado_em', descending: true)
+        .snapshots();
+  }
+
+  /// Obter solicitações enviadas e ainda pendentes
+  Stream<QuerySnapshot> getSentPendingChatRequests() {
+    if (!_isInitialized) {
+      throw Exception('ChatService não inicializado.');
+    }
+
+    return _firestore
+        .collection('solicitacoes_chat')
+        .where('remetente_uid', isEqualTo: _currentFirebaseUid)
         .where('status', isEqualTo: 'pendente')
         .orderBy('criado_em', descending: true)
         .snapshots();
@@ -518,28 +583,6 @@ class ChatService {
         outroBackendUserId: data['remetente_backend_id'],
         outroUsuarioNome: data['remetente_nome'],
       );
-
-      if (conversaId != null && data['mensagem_inicial'].isNotEmpty) {
-        final texto = data['mensagem_inicial'].toString();
-        await _firestore
-            .collection('conversas')
-            .doc(conversaId)
-            .collection('mensagens')
-            .add({
-              'texto': texto,
-              'remetente_uid': data['remetente_uid'],
-              'remetente_backend_id': data['remetente_backend_id'],
-              'timestamp': FieldValue.serverTimestamp(),
-              'lida': false,
-              'tipo': 'texto',
-            });
-
-        await _firestore.collection('conversas').doc(conversaId).update({
-          'ultima_mensagem': texto,
-          'ultima_remetente_uid': data['remetente_uid'],
-          'ultima_atualizacao': FieldValue.serverTimestamp(),
-        });
-      }
 
       return conversaId;
     } catch (e) {

@@ -12,7 +12,6 @@ class SearchUsersScreen extends StatefulWidget {
 class _SearchUsersScreenState extends State<SearchUsersScreen> {
   final ChatService _chatService = ChatService();
   final TextEditingController _searchController = TextEditingController();
-  final TextEditingController _messageController = TextEditingController();
 
   List<Map<String, dynamic>> _users = [];
   List<Map<String, dynamic>> _allUsers = []; // Guarda todos os usuários
@@ -30,7 +29,6 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
   @override
   void dispose() {
     _searchController.dispose();
-    _messageController.dispose();
     super.dispose();
   }
 
@@ -156,69 +154,6 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
       }
     }
 
-    _messageController.clear();
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text('Enviar mensagem para ${user['nome']}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Digite uma mensagem inicial:',
-                style: GoogleFonts.poppins(fontSize: 14),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _messageController,
-                maxLines: 3,
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: 'Olá! Gostaria de conversar com você...',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                  fillColor: Colors.grey[50],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1F294E),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: const Text('Enviar'),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (result != true) return;
-
-    final mensagem = _messageController.text.trim();
-    if (mensagem.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Digite uma mensagem'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -231,7 +166,6 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
       final success = await _chatService.sendChatRequest(
         toBackendUserId: user['backend_user_id'].toString(),
         toUserNome: user['nome'].toString(),
-        mensagemInicial: mensagem,
       );
 
       if (mounted) Navigator.pop(context);
@@ -239,7 +173,7 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
       if (mounted && success) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('✅ Solicitação enviada para ${user['nome']}!'),
+            content: Text('Pedido enviado para ${user['nome']}!'),
             backgroundColor: Colors.green,
           ),
         );
@@ -498,7 +432,7 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      'Enviar',
+                      'Solicitar',
                       style: GoogleFonts.poppins(
                         fontSize: 12,
                         color: Colors.white,
