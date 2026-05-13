@@ -36,6 +36,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
     'Avaliação Cognitiva e Funcional': 'V',
     'Comunicação e Linguagem': 'VI',
     'Autonomia Funcional': 'VII',
+    'Saúde Mental': 'VIII',
   };
 
   @override
@@ -60,6 +61,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
       final cognitivaStats = _getSecaoStats('V', fallbackTotal: 6);
       final comunicacaoStats = _getSecaoStats('VI', fallbackTotal: 7);
       final autonomiaStats = _getSecaoStats('VII', fallbackTotal: 6);
+      final saudeMentalStats = _getSecaoStats('VIII', fallbackTotal: 40);
 
       _categorias = [
         TriagemCategoria(
@@ -119,6 +121,16 @@ class _TriagemScreenState extends State<TriagemScreen> {
           questoesRespondidas: autonomiaStats['respondidas'],
           totalQuestoes: autonomiaStats['total'],
           ultimaAtualizacao: _getUltimaAtualizacao('Autonomia Funcional'),
+        ),
+        TriagemCategoria(
+          nome: 'Saúde Mental',
+          icone: Localfiles.sm,
+          status: _getStatusFromSecao(saudeMentalStats['status']),
+          questoesRespondidas: saudeMentalStats['respondidas'],
+          totalQuestoes: saudeMentalStats['total'],
+          ultimaAtualizacao: _getUltimaAtualizacao(
+            'Saúde Mental e Bem-Estar Emocional',
+          ),
         ),
       ];
     } catch (e) {
@@ -521,7 +533,7 @@ class _TriagemScreenState extends State<TriagemScreen> {
       );
       if (secao != null) {
         final imagemSecao = _getImagemSecao(categoriaNome);
-        final isLastSecao = categoriaNome == 'Autonomia Funcional';
+        final isLastSecao = categoriaNome == 'Saúde Mental';
 
         Navigator.push(
           context,
@@ -556,6 +568,8 @@ class _TriagemScreenState extends State<TriagemScreen> {
         return Localfiles.mob;
       case 'Autonomia Funcional':
         return Localfiles.auto;
+      case 'Saúde Mental':
+        return Localfiles.sm;
       default:
         return '';
     }

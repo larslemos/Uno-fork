@@ -244,6 +244,7 @@ class TriagemApiService {
       'cognition': 'cognition',
       'communication': 'communication',
       'autonomy': 'autonomy',
+      'mental_health': 'mental-health',
     };
     final endpoint = endpoints[sectionKey];
     if (endpoint == null) {
