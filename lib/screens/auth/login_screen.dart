@@ -1,3 +1,5 @@
+// Substitua o método _handleForgotPassword e adicione a navegação para ResetPasswordScreen
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:uno/core/api/api_service.dart';
@@ -5,6 +7,7 @@ import 'package:uno/core/api/auth_manager.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 import 'package:uno/widgets/bottom_nav_bar.dart';
 import 'package:uno/screens/auth/signup_screen.dart';
+import 'package:uno/screens/home/reset_password.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -254,67 +257,14 @@ class _LoginScreenState extends State<LoginScreen> {
     return messages.join('\n');
   }
 
-  // Método para recuperar senha
-  Future<void> _handleForgotPassword() async {
-    final email = _emailController.text.trim();
-
-    if (email.isEmpty) {
-      setState(() {
-        _errorMessage = 'Digite seu email para recuperar a senha';
-      });
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
-
-    try {
-      debugPrint('📧 LoginScreen: Enviando recuperação de senha para: $email');
-
-      await _authManager.apiService.forgotPassword(email: email);
-
-      debugPrint('✅ LoginScreen: Email de recuperação enviado com sucesso');
-
-      if (mounted) {
-        showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Email enviado!'),
-            content: Text(
-              'Enviamos um link de recuperação de senha para $email',
-              style: GoogleFonts.poppins(),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(
-                  'OK',
-                  style: GoogleFonts.poppins(color: const Color(0xFF1F294E)),
-                ),
-              ),
-            ],
-          ),
-        );
-      }
-    } on ApiException catch (e) {
-      debugPrint('❌ LoginScreen: Erro ao enviar email - ${e.message}');
-      setState(() {
-        _errorMessage = e.message;
-      });
-    } catch (e) {
-      debugPrint('❌ LoginScreen: Erro inesperado - $e');
-      setState(() {
-        _errorMessage = 'Erro ao enviar email de recuperação';
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
+  void _handleForgotPassword() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            ResetPasswordScreen(initialEmail: _emailController.text.trim()),
+      ),
+    );
   }
 
   @override
@@ -596,7 +546,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                               const SizedBox(height: 12),
 
-                              // Esqueceu a senha
+                              // Esqueceu a senha - AGORA NAVEGA PARA RESET
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 children: [
@@ -609,8 +559,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                       style: GoogleFonts.poppins(
                                         color: _isLoading
                                             ? Colors.grey[400]
-                                            : Colors.grey[600],
+                                            : const Color(0xFF1F294E),
                                         fontSize: 12,
+                                        fontWeight: FontWeight.w500,
                                         decoration: TextDecoration.underline,
                                       ),
                                     ),

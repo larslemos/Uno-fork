@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:uno/core/api/auth_manager.dart';
 import 'package:uno/screens/auth/login_screen.dart';
 import 'package:uno/screens/auth/signup_screen.dart';
+import 'package:uno/screens/home/reset_password.dart';
 import 'package:uno/services/deep_link_service.dart';
 import 'package:uno/services/chat_service.dart'; // ⭐ ADICIONAR
 import 'package:uno/services/message_notification_service.dart';
@@ -54,6 +55,7 @@ class MyApp extends StatelessWidget {
         '/login': (context) => const LoginScreen(),
         '/home': (context) => const BottomNavBar(),
         '/signup': (context) => const SignupScreen(),
+        '/reset-password': (context) => const ResetPasswordScreen(),
         '/debug': (context) => const DebugScreen(),
       },
     );

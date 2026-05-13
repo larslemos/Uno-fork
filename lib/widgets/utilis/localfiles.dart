@@ -8,6 +8,8 @@ class Localfiles {
   static const String onboarding3 = BaseImageUrl + 'o3.png';
   static const String logo = BaseImageUrl + 'logo.png';
   static const String logo2 = BaseImageUrl + 'logo2.png';
+  static const String dondza = BaseImageUrl + 'dondza.png';
+  static const String fam = BaseImageUrl + 'fam.png';
 
   static const String BaseImageUrl1 = 'assets/images/icons/';
   static const String eye = BaseImageUrl1 + 'eye.png';
