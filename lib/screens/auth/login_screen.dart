@@ -8,6 +8,7 @@ import 'package:uno/widgets/utilis/localfiles.dart';
 import 'package:uno/widgets/bottom_nav_bar.dart';
 import 'package:uno/screens/auth/signup_screen.dart';
 import 'package:uno/screens/home/reset_password.dart';
+import 'package:uno/screens/profile/centro_ajuda.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -656,7 +657,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       // Precisa de ajuda
                       GestureDetector(
-                        onTap: _isLoading ? null : () {},
+                        onTap: _isLoading
+                            ? null
+                            : () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => const CentroAjuda(),
+                                  ),
+                                );
+                              },
                         child: Text(
                           'Precisa de ajuda?',
                           style: GoogleFonts.poppins(
