@@ -3,7 +3,13 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uno/core/api/auth_manager.dart';
+import 'package:uno/initial/iniciar.dart';
+import 'package:uno/initial/splash_screen.dart';
+import 'package:uno/initial/startup_preferences.dart';
+import 'package:uno/screens/auth/onboarding/init.dart';
+import 'package:uno/screens/auth/onboarding/onboarding.dart';
 import 'package:uno/screens/auth/login_screen.dart';
 import 'package:uno/screens/auth/signup_screen.dart';
 import 'package:uno/screens/home/reset_password.dart';
@@ -50,15 +56,56 @@ class MyApp extends StatelessWidget {
         Locale('pt', 'BR'),
         Locale('en', 'US'),
       ],
-      home: const AuthChecker(),
+      home: const AppStartupScreen(),
       routes: {
         '/login': (context) => const LoginScreen(),
         '/home': (context) => const BottomNavBar(),
         '/signup': (context) => const SignupScreen(),
+        '/iniciar': (context) => const Iniciar(),
+        '/onboarding': (context) => const OnboardingScreen(),
+        '/initial': (context) => const InitialScreen(),
         '/reset-password': (context) => const ResetPasswordScreen(),
         '/debug': (context) => const DebugScreen(),
       },
     );
+  }
+}
+
+class AppStartupScreen extends StatefulWidget {
+  const AppStartupScreen({super.key});
+
+  @override
+  State<AppStartupScreen> createState() => _AppStartupScreenState();
+}
+
+class _AppStartupScreenState extends State<AppStartupScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _startApp();
+  }
+
+  Future<void> _startApp() async {
+    await Future.delayed(const Duration(seconds: 2));
+
+    final prefs = await SharedPreferences.getInstance();
+    final initialFlowCompleted =
+        prefs.getBool(StartupPreferences.initialFlowCompletedKey) ?? false;
+
+    if (!mounted) return;
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            initialFlowCompleted ? const AuthChecker() : const Iniciar(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const SplashScreen();
   }
 }
 

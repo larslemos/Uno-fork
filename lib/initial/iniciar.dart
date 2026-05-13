@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:uno/screens/auth/onboarding/onboarding.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class Iniciar extends StatelessWidget {
@@ -21,7 +22,7 @@ class Iniciar extends StatelessWidget {
             ),
           ),
 
-          Container(color: Colors.black.withOpacity(0.6)),
+          Container(color: const Color(0x99000000)),
 
           Positioned(
             top: 200,
@@ -67,7 +68,7 @@ class Iniciar extends StatelessWidget {
                 child: Container(
                   height: 380,
                   decoration: BoxDecoration(
-                    color: Colors.grey.withOpacity(0.10),
+                    color: const Color(0x1A9E9E9E),
                     borderRadius: const BorderRadius.only(
                       topLeft: Radius.circular(40),
                       topRight: Radius.circular(40),
@@ -96,7 +97,13 @@ class Iniciar extends StatelessWidget {
                             width: MediaQuery.of(context).size.width * 0.7,
                             child: ElevatedButton(
                               onPressed: () {
-                                // ação
+                                Navigator.pushReplacement(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        const OnboardingScreen(),
+                                  ),
+                                );
                               },
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: const Color.fromARGB(

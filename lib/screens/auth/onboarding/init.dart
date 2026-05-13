@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uno/initial/startup_preferences.dart';
+import 'package:uno/screens/auth/login_screen.dart';
 import 'package:uno/widgets/utilis/localfiles.dart';
 
 class InitialScreen extends StatefulWidget {
@@ -24,7 +27,20 @@ class _InitialScreenState extends State<InitialScreen> {
     SectionData(icon: Localfiles.sm, name: 'Saúde Mental'),
   ];
 
-  List<bool> _selectedSections = List.generate(8, (index) => false);
+  final List<bool> _selectedSections = List.generate(8, (index) => false);
+
+  Future<void> _finishInitialFlow() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(StartupPreferences.initialFlowCompletedKey, true);
+
+    if (!mounted) return;
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => const LoginScreen()),
+      (route) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +97,7 @@ class _InitialScreenState extends State<InitialScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               // Ícone
-                              Container(
+                              SizedBox(
                                 width: 28,
                                 height: 30,
                                 child: Image.asset(
@@ -141,21 +157,7 @@ class _InitialScreenState extends State<InitialScreen> {
                   width: MediaQuery.of(context).size.width * 0.7,
                   child: ElevatedButton(
                     onPressed: () {
-                      List<String> selected = [];
-                      for (int i = 0; i < _selectedSections.length; i++) {
-                        if (_selectedSections[i]) {
-                          selected.add(_sections[i].name);
-                        }
-                      }
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            selected.isEmpty
-                                ? 'Nenhuma seção selecionada'
-                                : 'Selecionado: ${selected.join(", ")}',
-                          ),
-                        ),
-                      );
+                      _finishInitialFlow();
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF1F294E),

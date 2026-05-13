@@ -21,7 +21,7 @@ class SplashScreen extends StatelessWidget {
             ),
           ),
 
-          Container(color: Colors.black.withOpacity(0.6)),
+          Container(color: const Color(0x99000000)),
 
           Positioned(
             top: 350,
@@ -46,7 +46,7 @@ class SplashScreen extends StatelessWidget {
                 child: Container(
                   height: 380,
                   decoration: BoxDecoration(
-                    color: Colors.grey.withOpacity(0.10),
+                    color: const Color(0x1A9E9E9E),
                     borderRadius: const BorderRadius.only(
                       topLeft: Radius.circular(40),
                       topRight: Radius.circular(40),
