@@ -248,7 +248,10 @@ class _MensagensScreenState extends State<MensagensScreen> {
           );
         }
 
-        final conversas = snapshot.data!.docs;
+        final conversas = snapshot.data!.docs.where((doc) {
+          final data = doc.data() as Map<String, dynamic>;
+          return _chatService.isConversationForCurrentUser(data);
+        }).toList();
 
         if (conversas.isEmpty) {
           return _buildEmptyState();
@@ -344,17 +347,17 @@ class _MensagensScreenState extends State<MensagensScreen> {
         return InkWell(
           onTap: () async {
             await _chatService.markMessagesAsRead(conversaDoc.id);
-            if (mounted) {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => ChatMessagesScreen(
-                    conversaId: conversaDoc.id,
-                    nomeContato: outroNome,
-                  ),
+            if (!context.mounted) return;
+
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => ChatMessagesScreen(
+                  conversaId: conversaDoc.id,
+                  nomeContato: outroNome,
                 ),
-              );
-            }
+              ),
+            );
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -367,7 +370,7 @@ class _MensagensScreenState extends State<MensagensScreen> {
                     width: 56,
                     height: 56,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => CircleAvatar(
+                    errorBuilder: (context, error, stackTrace) => CircleAvatar(
                       radius: 28,
                       backgroundColor: Colors.grey[300],
                       child: Text(

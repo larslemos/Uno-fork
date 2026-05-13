@@ -175,6 +175,47 @@ class ChatService {
   String? getCurrentBackendUserId() => _currentBackendUserId;
   String? getCurrentFirebaseUid() => _currentFirebaseUid;
 
+  bool isConversationForCurrentUser(Map<String, dynamic> conversaData) {
+    if (!_isInitialized) return false;
+
+    final currentUid = _currentFirebaseUid;
+    final currentBackendId = _currentBackendUserId;
+    if (currentUid == null || currentBackendId == null) return false;
+
+    final participantesUids = _stringListFrom(
+      conversaData['participantes_uids'],
+    );
+    final participantesBackendIds = _stringListFrom(
+      conversaData['participantes_backend_ids'],
+    );
+    final participantesNomes = conversaData['participantes_nomes'];
+
+    return participantesUids.contains(currentUid) ||
+        participantesBackendIds.contains(currentBackendId) ||
+        (participantesNomes is Map &&
+            participantesNomes.containsKey(currentUid));
+  }
+
+  List<String> _stringListFrom(dynamic value) {
+    if (value is Iterable) {
+      return value
+          .map((item) => item?.toString() ?? '')
+          .where((item) => item.isNotEmpty)
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<bool> _canAccessConversation(String conversaId) async {
+    if (!_isInitialized) return false;
+
+    final doc = await _firestore.collection('conversas').doc(conversaId).get();
+    final data = doc.data();
+    if (!doc.exists || data == null) return false;
+
+    return isConversationForCurrentUser(data);
+  }
+
   void reset() {
     _currentBackendUserId = null;
     _currentFirebaseUid = null;
@@ -296,9 +337,23 @@ class ChatService {
     return _firestore
         .collection('conversas')
         .doc(conversaId)
-        .collection('mensagens')
-        .orderBy('timestamp', descending: true)
-        .snapshots();
+        .snapshots()
+        .asyncExpand((conversaDoc) {
+          final data = conversaDoc.data();
+          if (!conversaDoc.exists ||
+              data == null ||
+              !isConversationForCurrentUser(data)) {
+            debugPrint('⚠️ Acesso negado às mensagens da conversa $conversaId');
+            return Stream<QuerySnapshot>.error(
+              Exception('Não tem acesso a esta conversa.'),
+            );
+          }
+
+          return conversaDoc.reference
+              .collection('mensagens')
+              .orderBy('timestamp', descending: true)
+              .snapshots();
+        });
   }
 
   /// Enviar mensagem de texto
@@ -310,6 +365,12 @@ class ChatService {
     if (texto.trim().isEmpty) return false;
 
     try {
+      final canAccess = await _canAccessConversation(conversaId);
+      if (!canAccess) {
+        debugPrint('⚠️ Envio bloqueado: usuário fora da conversa $conversaId');
+        return false;
+      }
+
       await _firestore
           .collection('conversas')
           .doc(conversaId)
@@ -341,6 +402,14 @@ class ChatService {
     if (!_isInitialized) return;
 
     try {
+      final canAccess = await _canAccessConversation(conversaId);
+      if (!canAccess) {
+        debugPrint(
+          '⚠️ Leitura bloqueada: usuário fora da conversa $conversaId',
+        );
+        return;
+      }
+
       final messages = await _firestore
           .collection('conversas')
           .doc(conversaId)
@@ -362,6 +431,9 @@ class ChatService {
     if (!_isInitialized) return 0;
 
     try {
+      final canAccess = await _canAccessConversation(conversaId);
+      if (!canAccess) return 0;
+
       final messages = await _firestore
           .collection('conversas')
           .doc(conversaId)
@@ -570,6 +642,11 @@ class ChatService {
       if (!solicitacaoDoc.exists) return null;
 
       final data = solicitacaoDoc.data()!;
+      if (data['destinatario_uid'] != _currentFirebaseUid ||
+          data['status'] != 'pendente') {
+        debugPrint('⚠️ Aceite bloqueado: pedido não pertence ao usuário atual');
+        return null;
+      }
 
       await _firestore
           .collection('solicitacoes_chat')
@@ -596,6 +673,20 @@ class ChatService {
     if (!_isInitialized) return false;
 
     try {
+      final solicitacaoDoc = await _firestore
+          .collection('solicitacoes_chat')
+          .doc(solicitacaoId)
+          .get();
+
+      final data = solicitacaoDoc.data();
+      if (!solicitacaoDoc.exists ||
+          data == null ||
+          data['destinatario_uid'] != _currentFirebaseUid ||
+          data['status'] != 'pendente') {
+        debugPrint('⚠️ Recusa bloqueada: pedido não pertence ao usuário atual');
+        return false;
+      }
+
       await _firestore
           .collection('solicitacoes_chat')
           .doc(solicitacaoId)
