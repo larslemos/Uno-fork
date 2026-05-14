@@ -31,8 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _prepararMensagens() async {
-    final ready =
-        _chatService.isInitialized || await _chatService.initFromStoredUser();
+    final ready = await _chatService.ensureInitializedForStoredUser();
     if (ready) {
       await MessageNotificationService().startListening();
       if (mounted) setState(() {});

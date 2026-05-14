@@ -40,8 +40,7 @@ class _MensagensScreenState extends State<MensagensScreen> {
     });
 
     final ready =
-        _chatService.isInitialized ||
-        await _chatService.initFromStoredUser() ||
+        await _chatService.ensureInitializedForStoredUser() ||
         await _chatService.waitForInitialization();
 
     if (mounted) {

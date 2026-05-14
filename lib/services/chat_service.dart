@@ -81,6 +81,27 @@ class ChatService {
     return init(backendUserId);
   }
 
+  /// Garante que o chat está inicializado para o usuário autenticado atual.
+  ///
+  /// O ChatService é singleton; ao trocar de conta sem reiniciar o app, ele pode
+  /// ainda estar apontando para o usuário anterior. Este método evita reutilizar
+  /// esse estado antigo.
+  Future<bool> ensureInitializedForStoredUser() async {
+    final userData = await _apiService.getUserData();
+    final backendUserId = _extractBackendUserId(userData);
+    if (backendUserId == null || backendUserId.isEmpty) {
+      debugPrint('⚠️ ChatService sem usuário autenticado para inicializar');
+      reset();
+      return false;
+    }
+
+    if (_isInitialized && _currentBackendUserId == backendUserId) {
+      return true;
+    }
+
+    return init(backendUserId);
+  }
+
   /// Gerar um UID próprio para mensagens sem expor diretamente o ID do backend.
   String _generateUid(String backendUserId) {
     final encoded = base64Url.encode(utf8.encode(backendUserId));

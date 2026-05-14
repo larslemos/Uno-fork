@@ -51,14 +51,14 @@ class MessageNotificationService {
   Future<void> startListening() async {
     await init();
 
-    final ready =
-        _chatService.isInitialized || await _chatService.initFromStoredUser();
+    final ready = await _chatService.ensureInitializedForStoredUser();
     if (!ready) {
       debugPrint('⚠️ Notificações de mensagem sem ChatService inicializado');
       return;
     }
 
     await _conversationSub?.cancel();
+    _lastSeenUpdates.clear();
     var firstSnapshot = true;
 
     _conversationSub = _chatService.getConversations().listen(

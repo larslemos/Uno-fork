@@ -36,7 +36,7 @@ class AuthManager {
     _onTokenExpired = callback;
     // Também registrar no ApiService para interceptar tokens expirados em requisições
     ApiService.setOnTokenExpired(() async {
-      callback();
+      await handleTokenExpired();
     });
   }
 
@@ -77,6 +77,10 @@ class AuthManager {
       debugPrint(
         '✅ AuthManager: Login bem sucedido! Token: ${savedToken.substring(0, savedToken.length > 20 ? 20 : savedToken.length)}...',
       );
+
+      await MessageNotificationService().stopListening();
+      ChatService().reset();
+      await ChatService().initFromStoredUser();
 
       // Login bem sucedido
       _notifyListeners(true);

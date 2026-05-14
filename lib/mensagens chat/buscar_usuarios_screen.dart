@@ -43,8 +43,7 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
     );
 
     final isReady =
-        _chatService.isInitialized ||
-        await _chatService.initFromStoredUser() ||
+        await _chatService.ensureInitializedForStoredUser() ||
         await _chatService.waitForInitialization();
 
     if (mounted) {
@@ -93,20 +92,19 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
 
   Future<void> _searchUsers() async {
     if (!_isChatReady) {
-      if (!_chatService.isInitialized) {
-        final isReady = await _chatService.waitForInitialization();
-        if (!isReady) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Chat não disponível. Tente novamente.'),
-              backgroundColor: Colors.red,
-            ),
-          );
-          return;
-        }
-        if (mounted) {
-          setState(() => _isChatReady = true);
-        }
+      final isReady = await _chatService.ensureInitializedForStoredUser();
+      if (!mounted) return;
+      if (!isReady) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Chat não disponível. Tente novamente.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+      if (mounted) {
+        setState(() => _isChatReady = true);
       }
     }
 
@@ -137,20 +135,19 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
 
   Future<void> _sendChatRequest(Map<String, dynamic> user) async {
     if (!_isChatReady) {
-      if (!_chatService.isInitialized) {
-        final isReady = await _chatService.waitForInitialization();
-        if (!isReady) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Chat não disponível. Tente novamente.'),
-              backgroundColor: Colors.red,
-            ),
-          );
-          return;
-        }
-        if (mounted) {
-          setState(() => _isChatReady = true);
-        }
+      final isReady = await _chatService.ensureInitializedForStoredUser();
+      if (!mounted) return;
+      if (!isReady) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Chat não disponível. Tente novamente.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+      if (mounted) {
+        setState(() => _isChatReady = true);
       }
     }
 
@@ -187,7 +184,8 @@ class _SearchUsersScreenState extends State<SearchUsersScreen> {
         );
       }
     } catch (e) {
-      if (mounted) Navigator.pop(context);
+      if (!mounted) return;
+      Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Erro: $e'), backgroundColor: Colors.red),
       );
